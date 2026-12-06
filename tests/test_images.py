@@ -4,9 +4,14 @@ import io
 import json
 from pathlib import Path
 
-from PIL import Image
+import os
+from datetime import timedelta
+
+from PIL import Image, ImageDraw
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
+
+from homeassistant.util import dt as dt_util
 
 from custom_components.esp32_hamusic_display.const import DOMAIN
 from custom_components.esp32_hamusic_display.images import ImageError, render_cover, render_logo
@@ -42,6 +47,29 @@ def test_render_logo_opaque_on_bg():
     img = Image.open(io.BytesIO(render_logo(png(color=(0, 0, 0, 0)), 120, "#E2007A")))
     assert (img.format, img.size, img.mode) == ("PNG", (120, 120), "RGB")
     assert img.getpixel((60, 60)) == (0xE2, 0x00, 0x7A)  # transparence posée sur le fond
+
+
+def test_render_logo_trims_wide_margin():
+    # Image og:image typique : grande toile claire, petit logo au milieu
+    canvas = Image.new("RGB", (1200, 630), (250, 250, 250))
+    ImageDraw.Draw(canvas).rectangle((560, 300, 639, 339), fill=(200, 0, 40))  # logo 80 x 40
+    out = io.BytesIO()
+    canvas.save(out, "PNG")
+    img = Image.open(io.BytesIO(render_logo(out.getvalue(), 120, "#FAFAFA")))
+    # Le logo occupe 76 % de la largeur : 91 px, de x = 14 à 105
+    assert img.getpixel((20, 60)) == (200, 0, 40)
+    assert img.getpixel((5, 60)) == (250, 250, 250)
+
+
+def test_render_logo_keeps_full_bleed_image():
+    # Coins différents (photo, logo à fond perdu) : pas de rognage, l'image entière est réduite
+    canvas = Image.new("RGB", (400, 400), (0, 0, 0))
+    ImageDraw.Draw(canvas).rectangle((200, 0, 399, 399), fill=(255, 255, 255))
+    out = io.BytesIO()
+    canvas.save(out, "PNG")
+    img = Image.open(io.BytesIO(render_logo(out.getvalue(), 100, "#808080")))
+    assert img.getpixel((20, 50)) == (0, 0, 0) and img.getpixel((80, 50)) == (255, 255, 255)
+    assert img.getpixel((5, 50)) == (128, 128, 128)  # marge de 12 % sur le fond
 
 
 def test_invalid_image():
@@ -132,3 +160,22 @@ async def test_late_cover_ignored(hass, aioclient_mock):
     await hass.async_block_till_done(wait_background_tasks=True)
     now = doc(hass)
     assert now["title"] == "Song B" and now["cover"] == ""
+
+
+async def test_stations_json_reread_when_rewritten(hass):
+    """La synchro des logos finit après le changement de liste : le fichier modifié est relu."""
+    await setup(hass)
+    assert doc(hass, "sensor.hamusic_presets")["items"][1]["tile"] == ""
+    folder = Path(hass.config.path("www/radio_logos"))
+    (folder / "radio_meuh.png").write_bytes(png((480, 480), (255, 255, 255, 255)))
+    meta = folder / "stations.json"
+    meta.write_text(json.dumps({"version": 1, "stations": [
+        {"name": "FIP", "logo": "fip.png", "bg": "#E2007A"},
+        {"name": "Radio Meuh", "logo": "radio_meuh.png", "bg": "#FFFFFF"},
+    ]}))
+    later = meta.stat().st_mtime + 5
+    os.utime(meta, (later, later))
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=11))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    items = doc(hass, "sensor.hamusic_presets")["items"]
+    assert items[1]["tile"] and items[1]["bg"] == "#FFFFFF"

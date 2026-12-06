@@ -47,6 +47,7 @@ from .display import DOC_VERSION, NowPlaying, PlayerSnapshot, Station, build_now
 _LOGGER = logging.getLogger(__name__)
 
 LAUNCH_FAILED = "Station injoignable"
+META_WATCH = timedelta(seconds=10)  # surveillance de stations.json
 
 
 def _float(value: Any) -> float | None:
@@ -122,6 +123,9 @@ class HamusicEngine:
             watched.append(self.preroll)
         self._unsubs.append(async_track_state_change_event(self.hass, watched, self._on_change))
         self._unsubs.append(async_track_time_interval(self.hass, self._periodic, timedelta(minutes=10)))
+        # La synchro des logos réécrit stations.json quelques secondes après un changement de liste :
+        # on surveille sa date de modification plutôt que de deviner quand elle a fini.
+        self._unsubs.append(async_track_time_interval(self.hass, self._watch_meta, META_WATCH))
         self._refresh()
         self.hass.async_create_background_task(self._load_station_meta(), f"{DOMAIN} stations")
 
@@ -177,21 +181,33 @@ class HamusicEngine:
         return url or ""
 
     # ------------------------------------------------------------------ stations.json (synchro actuelle des logos)
-    async def _load_station_meta(self) -> None:
+    async def _load_station_meta(self, force: bool = True) -> None:
         path = self.logos_dir / "stations.json"
 
-        def _read() -> tuple[float | None, dict]:
+        known = self._meta_mtime
+
+        def _read() -> tuple[float | None, dict] | None:
             try:
                 mtime = path.stat().st_mtime
+                if not force and mtime == known:
+                    return None  # inchangé : pas besoin de relire
                 data = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
+            except OSError:
                 return None, {}
+            except ValueError:
+                return None  # fichier en cours d'écriture ou invalide : on garde la version connue
             return mtime, {s["name"]: s for s in data.get("stations", []) if isinstance(s, dict) and s.get("name")}
 
-        mtime, meta = await self.hass.async_add_executor_job(_read)
+        result = await self.hass.async_add_executor_job(_read)
+        if result is None:
+            return
+        mtime, meta = result
         if mtime != self._meta_mtime or meta != self._station_meta:
             self._meta_mtime, self._station_meta = mtime, meta
             self._refresh()
+
+    async def _watch_meta(self, _now: Any) -> None:
+        await self._load_station_meta(force=False)
 
     async def _periodic(self, _now: Any) -> None:
         await self._load_station_meta()

@@ -27,12 +27,14 @@ Reply in English, in a direct style.
 
 ## 1. Install the integration through the Marketplace
 
-*Settings → Marketplace → Add from link*: GitHub link `odeckmyn/esp32-hamusic-display`, type *Integration* if asked,
-*Add*. Then open **ESP32 HAMusic Display** in the Marketplace and download it (latest version). If the Marketplace asks to
-connect to GitHub or refuses the repository, stop and tell me.
+HACS no longer exists: since 2026.11 it is built in as the **Marketplace**. *Settings → Marketplace → ⋮ → Custom
+repositories → Add from link*: GitHub link `odeckmyn/esp32-hamusic-display`, type *Integration*, *Add*. Adding a
+custom repository needs a GitHub connection (a device code): if asked, stop and let me do it. Then open **ESP32 HAMusic
+Display** in the Marketplace and download it (latest version).
 
-Then ask me, and restart HA (*Settings → ⋮ (top right) → Restart Home Assistant*). Once it is back, check
-*Settings → System → Logs* has no error mentioning `esp32_hamusic_display`.
+No restart is needed: the Marketplace loads the integration at once and may open its configuration form by itself. If
+it does, fill it in as in step 3 now, then come back to step 2. Check *Settings → System → Logs* has no error
+mentioning `esp32_hamusic_display`.
 
 ## 2. Add France Inter
 
@@ -57,7 +59,7 @@ Then ask me, and restart HA (*Settings → ⋮ (top right) → Restart Home Assi
 | Script that starts the selected station | `script.radio_agut_lancer` |
 | Volume saved during the pre-roll ad | `input_number.radio_agut_volume_avant_pre_roll` |
 | Minimum / maximum volume | 0.02 / 0.70 |
-| Folder holding logos and stations.json | `www/radio_agut` |
+| Folder holding logos and stations.json | `www/radio_agut` (the default, `www/radio_logos`, is wrong here) |
 | Radio France stations | `fip=7, france_inter=1` |
 
 ## 4. Check, without playing anything

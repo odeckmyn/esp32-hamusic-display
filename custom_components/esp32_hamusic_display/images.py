@@ -18,7 +18,7 @@ import re
 import tempfile
 
 import aiohttp
-from PIL import Image, ImageOps
+from PIL import Image, ImageChops, ImageOps
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -84,16 +84,39 @@ def render_cover(data: bytes) -> bytes:
     return out.getvalue()
 
 
-def render_logo(data: bytes, size: int, bg: str) -> bytes:
-    """Logo : posé sur `bg`, centré dans un carré `size` x `size`, PNG opaque.
+LOGO_FILL = 0.76  # part du côté occupée par le logo, comme la synchro actuelle
 
-    Les logos de la synchro actuelle sont déjà des carrés 480 composés sur leur fond : ils sont
-    simplement réduits. Un logo d'une autre forme garde ses proportions, centré.
+
+def _trim(img: Image.Image, tolerance: int = 12) -> Image.Image:
+    """Retire la marge unie autour du logo (couleur des quatre coins), sinon rend l'image telle quelle.
+
+    Une image dont les coins diffèrent (photo, logo à fond perdu) n'est pas touchée.
     """
-    img = _flatten(_open(data), bg)
-    img = ImageOps.pad(img, (size, size), Image.Resampling.LANCZOS, color=bg)
+    w, h = img.size
+    corners = [img.getpixel(xy) for xy in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1))]
+    ref = corners[0]
+    if any(max(abs(a - b) for a, b in zip(c, ref)) > tolerance for c in corners[1:]):
+        return img
+    diff = ImageChops.difference(img, Image.new("RGB", img.size, ref)).convert("L")
+    box = diff.point(lambda v: 255 if v > tolerance else 0).getbbox()
+    if not box or box == (0, 0, w, h):
+        return img
+    return img.crop(box)
+
+
+def render_logo(data: bytes, size: int, bg: str) -> bytes:
+    """Logo : marges unies retirées, puis centré sur `bg` dans un carré `size` x `size`, PNG opaque.
+
+    Le logo occupe au plus 76 % du côté. Un logo déjà composé par la synchro (carré 480 sur son
+    fond) redonne le même cadrage ; un logo noyé dans une grande marge (image og:image) est agrandi.
+    """
+    img = _trim(_flatten(_open(data), bg))
+    inner = max(1, round(size * LOGO_FILL))
+    img = ImageOps.contain(img, (inner, inner), Image.Resampling.LANCZOS)
+    canvas = Image.new("RGB", (size, size), bg)
+    canvas.paste(img, ((size - img.width) // 2, (size - img.height) // 2))
     out = io.BytesIO()
-    img.save(out, "PNG", optimize=True)
+    canvas.save(out, "PNG", optimize=True)
     return out.getvalue()
 
 

@@ -47,7 +47,7 @@ Then **Settings → Devices & services → Add integration → ESP32 HAMusic Dis
 | Station list | An `input_select` (or `select`) whose options are the radio presets |
 | Play script | A script that starts the selected station |
 | Pre-roll | Optional `input_number`. When it is > 0, a pre-roll ad is playing |
-| Logos folder | Folder (relative to `/config`) holding `stations.json` and the station logos |
+| Logos folder | Folder (relative to `/config`) holding `stations.json` and the station logos. `stations.json` is re-read within 10 s of any change |
 | Radio France stations | Station id = livemeta number, e.g. `fip=7, france_inter=1` |
 | Volume min / max | Range the screen may set |
 
@@ -60,7 +60,7 @@ Then **Settings → Devices & services → Add integration → ESP32 HAMusic Dis
 - **Actions**: `esp32_hamusic_display.play_pause`, `next`, `previous`, `play_preset` (`id`) and `set_volume`
   (`level`).
 - **Images**: served at `/api/esp32_hamusic_display/img/<hash>.jpg|png`, already sized for their slot. Covers are
-  480×480 JPEG, logos are PNG at 300, 120 and 112 px. URLs are content hashes, and a cover is only published once it is
+  480×480 JPEG, logos are PNG at 300, 120 and 112 px (uniform margins trimmed, logo filling 76 % of the square). URLs are content hashes, and a cover is only published once it is
   ready, so the station logo stays on screen until then.
 
 The full contract is in [PLAN_INTEGRATION.md](PLAN_INTEGRATION.md). A ready-made prompt for an agent with access to your
