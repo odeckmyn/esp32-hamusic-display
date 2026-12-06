@@ -515,7 +515,11 @@ script:
           for (int i = 0; i < 6; i++) {
             const int idx = id(radio_page) * 6 + i;
             const bool on = idx < (int) list.size() && !radio::now().preset.empty() && list[idx].id == radio::now().preset;
-            lv_obj_set_style_border_width(tiles[i], on ? 4 : 0, 0);  // dessinée par-dessus le logo (border_post)
+            // Sélection : liseré turquoise de 4 px, dessiné par-dessus le logo (border_post).
+            // Case à fond très sombre : contour gris de 2 px, sinon elle se confond avec l'écran noir.
+            const bool dark = idx < (int) list.size() && radio::is_dark(list[idx].bg);
+            lv_obj_set_style_border_width(tiles[i], on ? 4 : (dark ? 2 : 0), 0);
+            lv_obj_set_style_border_color(tiles[i], lv_color_hex(on ? 0x1DE9B6 : 0x3A3A3A), 0);
             if (on) lv_obj_set_hidden(eqs[i], false); else lv_obj_set_hidden(eqs[i], true);
             lv_obj_set_style_text_color(labels[i], lv_color_hex(on ? 0x1DE9B6 : 0xA8A8A8), 0);
           }

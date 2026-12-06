@@ -581,7 +581,7 @@ lvgl:
                             width: 136
                             height: 112
                             radius: 14
-                            border_width: 0          # 4 si sélectionnée, à l'intérieur de la case
+                            border_width: 0          # 4 si sélectionnée, 2 (gris) si fond très sombre ; à l'intérieur de la case
                             border_color: 0x1DE9B6
                             border_post: true        # bordure dessinée après le logo, donc visible par-dessus
                             bg_color: 0x333333
@@ -615,7 +615,7 @@ lvgl:
                             width: 136
                             height: 112
                             radius: 14
-                            border_width: 0          # 4 si sélectionnée, à l'intérieur de la case
+                            border_width: 0          # 4 si sélectionnée, 2 (gris) si fond très sombre ; à l'intérieur de la case
                             border_color: 0x1DE9B6
                             border_post: true        # bordure dessinée après le logo, donc visible par-dessus
                             bg_color: 0x333333
@@ -649,7 +649,7 @@ lvgl:
                             width: 136
                             height: 112
                             radius: 14
-                            border_width: 0          # 4 si sélectionnée, à l'intérieur de la case
+                            border_width: 0          # 4 si sélectionnée, 2 (gris) si fond très sombre ; à l'intérieur de la case
                             border_color: 0x1DE9B6
                             border_post: true        # bordure dessinée après le logo, donc visible par-dessus
                             bg_color: 0x333333
@@ -683,7 +683,7 @@ lvgl:
                             width: 136
                             height: 112
                             radius: 14
-                            border_width: 0          # 4 si sélectionnée, à l'intérieur de la case
+                            border_width: 0          # 4 si sélectionnée, 2 (gris) si fond très sombre ; à l'intérieur de la case
                             border_color: 0x1DE9B6
                             border_post: true        # bordure dessinée après le logo, donc visible par-dessus
                             bg_color: 0x333333
@@ -717,7 +717,7 @@ lvgl:
                             width: 136
                             height: 112
                             radius: 14
-                            border_width: 0          # 4 si sélectionnée, à l'intérieur de la case
+                            border_width: 0          # 4 si sélectionnée, 2 (gris) si fond très sombre ; à l'intérieur de la case
                             border_color: 0x1DE9B6
                             border_post: true        # bordure dessinée après le logo, donc visible par-dessus
                             bg_color: 0x333333
@@ -751,7 +751,7 @@ lvgl:
                             width: 136
                             height: 112
                             radius: 14
-                            border_width: 0          # 4 si sélectionnée, à l'intérieur de la case
+                            border_width: 0          # 4 si sélectionnée, 2 (gris) si fond très sombre ; à l'intérieur de la case
                             border_color: 0x1DE9B6
                             border_post: true        # bordure dessinée après le logo, donc visible par-dessus
                             bg_color: 0x333333

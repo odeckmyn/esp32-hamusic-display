@@ -84,6 +84,12 @@ inline uint32_t text_on(uint32_t bg) {
   return (r * 299 + g * 587 + b * 114) / 1000 > 160 ? 0x000000 : 0xFFFFFF;
 }
 
+// Fond très sombre (noir, presque noir) : la case se confondrait avec le fond de l'écran
+inline bool is_dark(uint32_t bg) {
+  const uint32_t r = (bg >> 16) & 0xFF, g = (bg >> 8) & 0xFF, b = bg & 0xFF;
+  return (r * 299 + g * 587 + b * 114) / 1000 < 40;
+}
+
 // Initiales (2 mots au plus) : "Radio Meuh" -> "RM", "FIP" -> "FIP", "dublab" -> "D".
 // Un mot entièrement en majuscules de 4 lettres au plus est gardé tel quel.
 inline std::string initials(const std::string &name) {

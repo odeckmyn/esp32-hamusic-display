@@ -92,7 +92,7 @@ The placeholder title (`Radiomeuh.com`) is also filtered by text, in addition to
 
 ### 2. Radios
 
-- 3 × 2 grid, logo on its background, name below. Current station outlined, equalizer icon.
+- 3 × 2 grid, logo on its background, name below. Current station outlined in turquoise (4 px, inside the tile), equalizer icon. Tiles with a very dark background get a 2 px dark grey outline (`#3A3A3A`) so they do not merge into the black screen.
 - More than 6 stations: ▲ ▼ buttons and "1/2" at the top right (vertical swiping was ruled out: it conflicts with the tileview scrolling).
 - Logos are loaded into 6 image slots reused from one page to the next.
 
