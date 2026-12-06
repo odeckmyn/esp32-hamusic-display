@@ -297,6 +297,7 @@ text_sensor:
       - script.execute: refresh_now
       - script.execute: refresh_volume
       - script.execute: refresh_grid_selection
+      - script.execute: refresh_station_dots
       - script.execute: wake
 
   - platform: homeassistant
@@ -522,7 +523,36 @@ script:
             lv_obj_set_hidden(id(lbl_radio_count), false);
           }
       - script.execute: refresh_grid_selection
+      - script.execute: refresh_station_dots
       - script.execute: grid_load_next
+
+  # One dot per station on the now-playing screen, the current one lit.
+  # Hidden when there is a single station or the current one is not a preset.
+  - id: refresh_station_dots
+    then:
+      - lambda: |-
+          const auto &list = radio::presets();
+          lv_obj_t *box = id(st_dots);
+          int cur = -1;
+          for (int i = 0; i < (int) list.size(); i++)
+            if (!radio::now().preset.empty() && list[i].id == radio::now().preset) cur = i;
+          const int n = std::min<int>(list.size(), 16);
+          if (n < 2 || cur < 0 || cur >= n) { lv_obj_set_hidden(box, true); return; }
+          lv_obj_set_flex_flow(box, LV_FLEX_FLOW_ROW);
+          lv_obj_set_flex_align(box, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+          lv_obj_set_style_pad_column(box, 7, 0);
+          while ((int) lv_obj_get_child_count(box) > n) lv_obj_delete(lv_obj_get_child(box, -1));
+          while ((int) lv_obj_get_child_count(box) < n) {
+            lv_obj_t *d = lv_obj_create(box);
+            lv_obj_remove_style_all(d);
+            lv_obj_set_size(d, 8, 8);
+            lv_obj_set_style_radius(d, LV_RADIUS_CIRCLE, 0);
+            lv_obj_set_style_bg_color(d, lv_color_hex(0xFFFFFF), 0);
+            lv_obj_remove_flag(d, LV_OBJ_FLAG_CLICKABLE);
+          }
+          for (int i = 0; i < n; i++)
+            lv_obj_set_style_bg_opa(lv_obj_get_child(box, i), i == cur ? LV_OPA_COVER : LV_OPA_40, 0);
+          lv_obj_set_hidden(box, false);
 
   - id: refresh_grid_selection
     then:

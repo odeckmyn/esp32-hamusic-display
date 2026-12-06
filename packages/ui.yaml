@@ -95,14 +95,14 @@ lvgl:
       - obj:
           id: dots
           styles: plain
-          align: BOTTOM_MID
-          y: -10
-          width: SIZE_CONTENT
-          height: 12
+          align: RIGHT_MID
+          x: -8
+          width: 12
+          height: SIZE_CONTENT
           layout:
-            pad_column: 10
+            pad_row: 10
             type: FLEX
-            flex_flow: ROW
+            flex_flow: COLUMN
             flex_align_cross: CENTER
           widgets:
             - obj: {id: dot_0, width: 9, height: 9, radius: 5, border_width: 0, bg_color: 0xFFFFFF, bg_opa: COVER}
@@ -271,6 +271,25 @@ lvgl:
                             width: 420
                             align: CENTER
                             y: -70
+                  # Position of the current station among the presets (one dot per station),
+                  # drawn by refresh_station_dots; under the touch area so it never eats a tap.
+                  - obj:
+                      id: st_dots
+                      hidden: true
+                      align: TOP_MID
+                      y: 296
+                      width: SIZE_CONTENT
+                      height: SIZE_CONTENT
+                      radius: 10
+                      border_width: 0
+                      bg_color: 0x000000
+                      bg_opa: 45%
+                      pad_left: 10
+                      pad_right: 10
+                      pad_top: 6
+                      pad_bottom: 6
+                      scrollable: false
+                      clickable: false
                   # Touch area above the image: tap = restart when stopped, otherwise controls;
                   # swipe left = next station, swipe right = previous (screens change with up/down swipes).
                   # A swipe also ends with a click on release: it is ignored then.
@@ -284,6 +303,7 @@ lvgl:
                       radius: 0
                       scrollable: false
                       clickable: true
+                      gesture_bubble: false
                       on_click:
                         - if:
                             condition:
@@ -460,6 +480,7 @@ lvgl:
                       bg_color: 0x000000
                       bg_opa: 45%
                       scrollable: false
+                      gesture_bubble: false
                       on_click:
                         - if:
                             condition:
