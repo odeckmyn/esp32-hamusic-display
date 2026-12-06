@@ -179,6 +179,9 @@ Download, resizing with Pillow (already present in HA), on-disk cache, HTTP view
 
 ### Phase 5: installation in your HA (only if you ask for it)
 
+- **Done on 2026-12-06** (v0.1.1 from the Marketplace): integration configured, France Inter added, logo sync kept.
+  Remaining: playback test from the integration's actions, and flashing the device.
+
 - **Installation by your HA agent**: [ha/PROMPT_AGENT_INSTALL.md](ha/PROMPT_AGENT_INSTALL.md) is written for a browser
   agent (Claude in Chrome) on the HA web UI: backup, Marketplace install, France Inter, configuration, checks without playing
   anything unless you agree.
