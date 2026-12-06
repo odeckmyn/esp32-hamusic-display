@@ -229,3 +229,26 @@ async def test_new_track_waits_for_its_cover(hass, aioclient_mock):
     await hass.async_block_till_done(wait_background_tasks=True)
     with_title = [d for d in seen if d["title"] == "Dolce Vita"]
     assert with_title and all(d["cover"] for d in with_title)
+
+
+async def test_radio_station_picture_replaced_by_track_cover(hass, aioclient_mock):
+    """Music Assistant shows the station artwork as picture (SomaFM): the track cover wins."""
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(
+        "https://itunes.apple.com/search",
+        json={"results": [{"artistName": "Rena Jones", "trackName": "Autumn",
+                           "artworkUrl100": "https://covers.example/100x100bb.jpg"}]},
+    )
+    aioclient_mock.get("https://covers.example/600x600bb.jpg", content=jpeg(), headers={"Content-Type": "image/jpeg"})
+    aioclient_mock.get("https://covers.example/station.jpg", content=jpeg(), headers={"Content-Type": "image/jpeg"})
+    await setup(hass)
+    hass.states.async_set(
+        "media_player.salon",
+        "playing",
+        {"media_title": "Autumn", "media_artist": "Rena Jones", "entity_picture": "https://covers.example/station.jpg"},
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    requested = [str(url) for _method, url, _data, _headers in aioclient_mock.mock_calls]
+    assert any("600x600bb" in url for url in requested)
+    assert not any("station.jpg" in url for url in requested)
+    assert doc(hass, "sensor.hamusic_now")["cover"]

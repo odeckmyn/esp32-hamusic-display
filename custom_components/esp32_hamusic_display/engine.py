@@ -188,7 +188,7 @@ class HamusicEngine:
         key = (str(source), size, bg, self._meta_mtime)
         url = self.images.lookup(key)
         if url is None:
-            self.images.request(key, lambda: self.images.make_logo(source, size, bg), self._refresh)
+            self.images.request(key, lambda: self.images.make_logo(source, size, bg), self._refresh_soon)
         return url or ""
 
     # ------------------------------------------------------------------ stations.json (current logo sync)
@@ -275,6 +275,12 @@ class HamusicEngine:
         self._refresh()
 
     @callback
+    def _refresh_soon(self) -> None:
+        """Refresh on the next loop turn. Background tasks start eagerly: a search or image that
+        ends without waiting would otherwise refresh inside the refresh that requested it."""
+        self.hass.loop.call_soon(self._refresh)
+
+    @callback
     def _refresh(self) -> None:
         self.stations = self._read_stations()
         items = json.dumps(presets_items(self.stations), ensure_ascii=False, separators=(",", ":"))
@@ -286,26 +292,33 @@ class HamusicEngine:
             changed = True
 
         self._follow_live()
-        self.now = build_now(self.snapshot())
-        # No cover provided: search by artist and title (iTunes, then Deezer)
-        if not self.now.cover and self._cover_allowed():
+        snap = self.snapshot()
+        self.now = build_now(snap)
+        # Search by artist and title (iTunes, then Deezer) when there is no cover, and on a radio
+        # whose picture comes from the player: Music Assistant often shows the station artwork
+        # there (SomaFM...), which would hide the track cover. The player's picture stays the
+        # fallback when nothing is found. A dedicated source's cover (Radio France) is kept.
+        searchable = self._cover_allowed() and (
+            not self.now.cover or (self.now.kind == "radio" and not snap.extra_cover.strip())
+        )
+        cover_pending = False
+        if searchable:
             artist, title = self.now.artist, self.now.title
             found = self.covers.lookup(artist, title)
             if found is None:
-                self.covers.request(artist, title, self._refresh)
+                self.covers.request(artist, title, self._refresh_soon)
+                self.now.cover = ""  # do not fetch the player's picture before knowing
             elif found:
                 self.now.cover = found
-        cover_pending = (
-            not self.now.cover and self._cover_allowed() and self.covers.pending(self.now.artist, self.now.title)
-        )
+            cover_pending = found is None or self.covers.pending(artist, title)
         # Cover: published only once it is ready; the logo stays on screen meanwhile
         if self.now.cover:
             source = self.now.cover
             key = ("cover", source)
             ready = self.images.lookup(key)
             if ready is None:
-                self.images.request(key, lambda: self.images.make_cover(source), self._refresh)
-                cover_pending = self.images.pending(key)
+                self.images.request(key, lambda: self.images.make_cover(source), self._refresh_soon)
+                cover_pending = cover_pending or self.images.pending(key)
             self.now.cover = ready or ""
         content = json.dumps(self.now.content(), ensure_ascii=False, separators=(",", ":"))
         if content != self._now_content and not self._hold_for_cover(cover_pending):
