@@ -25,11 +25,11 @@ Reply in English, in a direct style.
 
 *Settings → System → Backups → Backup now*, wait for it to finish, and note its name.
 
-## 1. Install the integration through HACS
+## 1. Install the integration through the Marketplace
 
-*HACS → ⋮ → Custom repositories*: repository `https://github.com/odeckmyn/esp32-hamusic-display`, type
-*Integration*, *Add*. Then open **ESP32 HAMusic Display** in HACS and *Download* (default version). If HACS is not
-installed, stop and tell me.
+*Settings → Marketplace → Add from link*: GitHub link `odeckmyn/esp32-hamusic-display`, type *Integration* if asked,
+*Add*. Then open **ESP32 HAMusic Display** in the Marketplace and download it (latest version). If the Marketplace asks to
+connect to GitHub or refuses the repository, stop and tell me.
 
 Then ask me, and restart HA (*Settings → ⋮ (top right) → Restart Home Assistant*). Once it is back, check
 *Settings → System → Logs* has no error mentioning `esp32_hamusic_display`.

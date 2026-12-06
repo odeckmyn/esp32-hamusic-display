@@ -12,7 +12,8 @@ jobs:
       - uses: actions/checkout@v5
       - uses: home-assistant/actions/hassfest@master
 
-  hacs:
+  # The Marketplace (formerly HACS) still validates with hacs/action.
+  marketplace:
     runs-on: ubuntu-latest
     steps:
       - uses: hacs/action@main

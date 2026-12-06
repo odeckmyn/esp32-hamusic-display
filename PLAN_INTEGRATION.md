@@ -180,7 +180,7 @@ Download, resizing with Pillow (already present in HA), on-disk cache, HTTP view
 ### Phase 5: installation in your HA (only if you ask for it)
 
 - **Installation by your HA agent**: [ha/PROMPT_AGENT_INSTALL.md](ha/PROMPT_AGENT_INSTALL.md) is written for a browser
-  agent (Claude in Chrome) on the HA web UI: backup, HACS install, France Inter, configuration, checks without playing
+  agent (Claude in Chrome) on the HA web UI: backup, Marketplace install, France Inter, configuration, checks without playing
   anything unless you agree.
 - **France Inter** added to the list of stations **and** to the `radio_agut_lancer` script.
 - **Old system kept in parallel** until acceptance testing on the device: `radio_agut_logos` package, `sync_logos.py`,
@@ -200,6 +200,7 @@ Several screens and several rooms can also be handled. The contract does not cha
 2. **Stations**: we keep `input_select.radio_agut`, and **add France Inter**. This addition will happen at installation
    in HA (phase 5), since it requires changing HA. Its metadata comes from `livemeta/pull/1`, whose response has been
    verified.
-3. **Installation**: through HACS. The repository is public on GitHub (`odeckmyn/esp32-hamusic-display`), and a direct copy
+3. **Installation**: through the Marketplace (built into HA since 2026.11, formerly HACS). It installs published GitHub
+   releases, so a release must exist first. The repository is public on GitHub (`odeckmyn/esp32-hamusic-display`), and a direct copy
    to `/config/custom_components/` remains possible for a first test.
 4. **Firmware**: not used yet, so we switch over in one go, with no transition period.

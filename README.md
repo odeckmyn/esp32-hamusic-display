@@ -5,7 +5,7 @@ progress, plus a grid of radio presets and a volume control.
 
 The repository holds two parts:
 
-- **`custom_components/esp32_hamusic_display`**: a Home Assistant integration (installable with HACS). It prepares
+- **`custom_components/esp32_hamusic_display`**: a Home Assistant integration (installable from the Home Assistant Marketplace, formerly HACS). It prepares
   everything the screen needs. It follows a media player such as Music Assistant, cleans up the metadata, fetches
   external sources (Radio France live metadata, cover search on iTunes and Deezer), resizes images and runs the
   commands.
@@ -30,8 +30,11 @@ The repository holds two parts:
 
 ### Install
 
-With HACS: **HACS → ⋮ → Custom repositories**, add `https://github.com/odeckmyn/esp32-hamusic-display` as an
-**Integration**, then download *ESP32 HAMusic Display* and restart Home Assistant.
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=odeckmyn&repository=esp32-hamusic-display&category=integration)
+
+With the Marketplace (Home Assistant 2026.11 and later, the built-in successor of HACS): **Settings → Marketplace → Add
+from link**, enter `odeckmyn/esp32-hamusic-display` (type *Integration* if asked), then download *ESP32 HAMusic
+Display* and restart Home Assistant. The Marketplace installs the latest published GitHub release.
 
 Manual: copy `custom_components/esp32_hamusic_display/` to `/config/custom_components/` and restart.
 
@@ -136,7 +139,7 @@ VIRTUAL_ENV=.venv-ha uv pip install pytest-homeassistant-custom-component
 .venv-ha/bin/python -m pytest -q
 ```
 
-Tests mock every external service. On each push, GitHub Actions runs `hassfest`, the HACS validation and the tests.
+Tests mock every external service. On each push, GitHub Actions runs `hassfest`, the Marketplace validation (`hacs/action`, still its name) and the tests.
 
 Detailed documents: [SPEC.md](SPEC.md) (screen behavior), [PLAN_INTEGRATION.md](PLAN_INTEGRATION.md) (integration plan
 and contract) and [docs/](docs/) (design review). The mockups are in [mockups/index.html](mockups/index.html).
