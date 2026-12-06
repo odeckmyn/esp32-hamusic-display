@@ -86,6 +86,7 @@ Horizontal swipe navigation between 3 screens (LVGL `tileview`), dots at the bot
 | Track with duration | progress bar interpolated every second, elapsed time / duration |
 | Wheel | volume banner for 2 s (value, bar 2 → 70 %); hidden during an ad |
 | Tap | ⏮ ⏯ ⏭ for 4 s over the cover art |
+| Vertical swipe on the cover area | up: next station (next track for other sources), down: previous; the release does not count as a tap |
 | Stopped | content dimmed, then screen off |
 
 The placeholder title (`Radiomeuh.com`) is also filtered by text, in addition to the ad indicator.

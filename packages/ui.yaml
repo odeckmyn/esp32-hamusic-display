@@ -270,7 +270,9 @@ lvgl:
                             width: 420
                             align: CENTER
                             y: -70
-                  # Zone de toucher au-dessus de l'image (relance à l'arrêt, sinon commandes)
+                  # Zone de toucher au-dessus de l'image : tap = relance à l'arrêt, sinon commandes ;
+                  # glisser vers le haut = station suivante, vers le bas = précédente.
+                  # Un glissement finit aussi par un clic au relâchement : on l'ignore alors.
                   - obj:
                       x: 0
                       y: 0
@@ -282,7 +284,15 @@ lvgl:
                       scrollable: false
                       clickable: true
                       on_click:
-                        - script.execute: tap_art
+                        - if:
+                            condition:
+                              lambda: 'return lv_indev_get_gesture_dir(lv_indev_active()) == LV_DIR_NONE;'
+                            then:
+                              - script.execute: tap_art
+                      on_swipe_up:
+                        - script.execute: {id: act_step, dir: 1}
+                      on_swipe_down:
+                        - script.execute: {id: act_step, dir: -1}
                   - spinner:
                       id: art_spinner
                       hidden: true
@@ -450,7 +460,15 @@ lvgl:
                       bg_opa: 45%
                       scrollable: false
                       on_click:
-                        - lvgl.widget.hide: controls
+                        - if:
+                            condition:
+                              lambda: 'return lv_indev_get_gesture_dir(lv_indev_active()) == LV_DIR_NONE;'
+                            then:
+                              - lvgl.widget.hide: controls
+                      on_swipe_up:
+                        - script.execute: {id: act_step, dir: 1}
+                      on_swipe_down:
+                        - script.execute: {id: act_step, dir: -1}
                       layout:
                         pad_column: 28
                         type: FLEX
