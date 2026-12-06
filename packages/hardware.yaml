@@ -1,6 +1,6 @@
-# Matériel du Seeed SenseCAP Indicator D1 (côté ESP32-S3 uniquement, le RP2040 n'est pas utilisé).
-# Brochage : https://devices.esphome.io/devices/seeed-sensecap/
-# L'écran utilise le préréglage mipi_rgb "SEEED-INDICATOR-D1" (ST7701S, CS sur l'expandeur, broche 4).
+# Seeed SenseCAP Indicator D1 hardware (ESP32-S3 side only, the RP2040 is not used).
+# Pinout: https://devices.esphome.io/devices/seeed-sensecap/
+# The display uses the mipi_rgb preset "SEEED-INDICATOR-D1" (ST7701S, CS on the expander, pin 4).
 
 esp32:
   variant: esp32s3
@@ -32,7 +32,7 @@ spi:
   mosi_pin: GPIO48
   miso_pin: GPIO47
 
-# PCA9535 : CS (4) et reset (5) de l'écran, interruption (6) et reset (7) du tactile
+# PCA9535: display CS (4) and reset (5), touch interrupt (6) and reset (7)
 pca9554:
   - id: io_expander
     device: PCA9535
@@ -68,7 +68,7 @@ output:
 light:
   - platform: monochromatic
     id: backlight
-    name: "Rétroéclairage"
+    name: "Backlight"
     output: backlight_pwm
     restore_mode: ALWAYS_ON
     default_transition_length: 400ms
@@ -76,7 +76,7 @@ light:
 binary_sensor:
   - platform: gpio
     id: user_button
-    name: "Bouton"
+    name: "Button"
     pin:
       number: GPIO38
       inverted: true

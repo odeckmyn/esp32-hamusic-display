@@ -1,4 +1,4 @@
-"""Configuration depuis l'interface : quel lecteur suivre, quelle liste de stations."""
+"""UI configuration: which player to follow, which station list."""
 
 from __future__ import annotations
 

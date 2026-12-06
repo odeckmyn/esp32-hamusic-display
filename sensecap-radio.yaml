@@ -1,10 +1,14 @@
 substitutions:
   name: sensecap-radio
   friendly_name: "Écran radio salon"
-  ha_url: !secret ha_url   # adresse de Home Assistant, sans / final
-  # Entités créées par l'intégration HA esp32_hamusic_display
+  ha_url: !secret ha_url   # Home Assistant address, without trailing /
+  # Entities created by the esp32_hamusic_display HA integration
   now_entity: sensor.hamusic_now
   presets_entity: sensor.hamusic_presets
+  # Default display language: en or fr. The choice made on the settings screen overrides it.
+  language: fr
+  # Caption under the volume banner (the speakers the volume applies to)
+  speakers_label: "Salon · 2 HomePod"
 
 esphome:
   name: ${name}

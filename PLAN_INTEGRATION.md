@@ -22,9 +22,12 @@ Tomorrow, a new source (Spotify, Sonos, another player) plugs into the integrati
                      ESPHome screen (display only)
 ```
 
-## 1. The display contract, v1 (the only common ground between HA and the screen)
+## 1. The display contract, v2 (the only common ground between HA and the screen)
 
-Revised after the design review (`docs/AUDIT_2026-12-06.md`).
+Revised after the design review (`docs/AUDIT_2026-12-06.md`). **v2** (2026-12-06): the integration no longer writes
+any human text. It sends codes (`hint`, `status`, `error`) that the screen translates into its own language, set on the
+screen itself. A screen ignores a document whose `v` it does not know, so integration and firmware must be updated
+together.
 
 ### Principle: one JSON document per entity, applied in one go
 
@@ -45,15 +48,16 @@ contains:
 
 | Field | Example | Role on screen |
 |---|---|---|
-| `v`, `rev` | `1`, `42` | Format version, document revision |
+| `v`, `rev` | `2`, `42` | Format version, document revision |
 | `state` | `playing` | Same as the entity state |
 | `kind` | `radio` / `track` | Decided by HA (current station or track), not by the screen |
 | `context` | `FIP` | Line 1 (station, playlist, album…) |
-| `title`, `artist` | `Dolce Vita`, `Ryan Paris` | Lines 2 and 3, already cleaned up, `""` if nothing |
-| `status` | `En direct` | Status line, text already written (on-screen French, e.g. "Live") |
+| `title`, `artist` | `Dolce Vita`, `Ryan Paris` | Lines 2 and 3: real metadata only, cleaned up, `""` if none |
+| `hint` | `no_title` | What line 2 shows instead of the title: `loading`, `ad` (volume lowered until `ad_until`), `stopped`, `no_title`; `""` shows `title` and `artist` |
+| `status` | `live` | Status line code: `loading`, `stopped` (tap to restart), `ad`, `live`, `error` (see `error`); `""` shows the progress bar |
 | `live` | `true` | Red dot |
 | `ad`, `ad_until` | `true`, `1796576000` | Pre-roll ad in progress, and expected resume time (Unix timestamp) |
-| `error` | `"Station injoignable"` | Launch failed ("Station unreachable"), `""` otherwise |
+| `error` | `unreachable` | Error code: the station did not start; `""` otherwise |
 | `cover` | `/api/esp32_hamusic_display/img/<hash>.jpg` | 480x480 cover art: **published only once the file is ready** |
 | `logo`, `badge` | `…/img/<hash>.png` | Station logo at 300 and at 120, published immediately |
 | `bg`, `fg` | `#E2007A`, `#FFFFFF` | Fallback background and text |
@@ -67,7 +71,7 @@ The logo therefore shows right away, and the cover art replaces it as soon as HA
 
 ### `sensor.hamusic_presets`: the grid
 
-The state is `rev`. The `doc` attribute contains `{"v":1,"rev":"…","items":[{"id":"fip","name":"FIP","tile":"…","bg":"…","fg":"…"}]}`.
+The state is `rev`. The `doc` attribute contains `{"v":2,"rev":"…","items":[{"id":"fip","name":"FIP","tile":"…","bg":"…","fg":"…"}]}`.
 The `id` is the slug of the name. It stays the same if the list is reordered.
 
 ### Actions called by the screen

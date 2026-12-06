@@ -1,7 +1,6 @@
-"""Règles d'affichage (fonctions pures)."""
+"""Display rules (pure functions)."""
 
 from custom_components.esp32_hamusic_display.display import (
-    AD_TITLE,
     PlayerSnapshot,
     Station,
     build_now,
@@ -43,7 +42,7 @@ def test_colors():
 def test_radio_with_metadata():
     now = build_now(snap(title="Dolce Vita", artist="Ryan Paris", picture="http://ha/cover.jpg"))
     assert (now.state, now.kind, now.context) == ("playing", "radio", "FIP")
-    assert (now.title, now.artist, now.status) == ("Dolce Vita", "Ryan Paris", "En direct")
+    assert (now.title, now.artist, now.hint, now.status) == ("Dolce Vita", "Ryan Paris", "", "live")
     assert now.live and not now.ad
     assert now.cover == "http://ha/cover.jpg"
     assert (now.bg, now.fg, now.preset) == ("#E2007A", "#FFFFFF", "fip")
@@ -52,13 +51,13 @@ def test_radio_with_metadata():
 
 def test_stream_name_and_none_hidden():
     now = build_now(snap(title="fip-hifi.aac", artist="None", picture="None"))
-    assert now.title == "Pas de titre annoncé"
+    assert (now.title, now.hint) == ("", "no_title")
     assert now.artist == "" and now.cover == ""
 
 
 def test_artist_equal_to_station_and_junk():
     assert build_now(snap(station="NTS 1", title="Track", artist="NTS 1")).artist == ""
-    assert build_now(snap(title="y", artist="C")).title == "Pas de titre annoncé"
+    assert build_now(snap(title="y", artist="C")).hint == "no_title"
 
 
 def test_extra_metadata_wins():
@@ -69,24 +68,24 @@ def test_extra_metadata_wins():
 def test_ad():
     now = build_now(snap(title="Annonce", artist="X", picture="p.jpg", ad_volume=0.3, ad_since=1000.0))
     assert now.ad and not now.live
-    assert (now.title, now.status, now.cover, now.ad_until) == (AD_TITLE, "Publicité", "", 1045.0)
+    assert (now.title, now.hint, now.status, now.cover, now.ad_until) == ("", "ad", "ad", "", 1045.0)
     assert now.can["volume"] is False
 
 
 def test_placeholder_title_hidden():
     stations = [Station("FIP", placeholder_title="FIP, la radio")]
     now = build_now(snap(stations=stations, title="FIP, la radio", picture="p.jpg"))
-    assert now.title == "Pas de titre annoncé" and now.cover == ""
+    assert now.hint == "no_title" and now.cover == ""
 
 
 def test_loading_and_stopped():
     now = build_now(snap(state="playing", loading=True, title="Old", picture="p.jpg"))
-    assert (now.state, now.title, now.status, now.cover) == ("loading", "Chargement…", "Connexion au flux", "")
+    assert (now.state, now.hint, now.status, now.cover) == ("loading", "loading", "loading", "")
     now = build_now(snap(state="idle", title="Old", picture="p.jpg"))
-    assert (now.title, now.status, now.cover, now.live) == ("Arrêté", "Arrêté · tap pour relancer", "", False)
-    now = build_now(snap(state="idle", error="Station injoignable"))
-    assert (now.status, now.error) == ("Station injoignable", "Station injoignable")
-    assert build_now(snap(state="playing", error="Station injoignable")).error == ""
+    assert (now.hint, now.status, now.cover, now.live) == ("stopped", "stopped", "", False)
+    now = build_now(snap(state="idle", error="unreachable"))
+    assert (now.status, now.error) == ("error", "unreachable")
+    assert build_now(snap(state="playing", error="unreachable")).error == ""
 
 
 def test_track():
@@ -98,9 +97,9 @@ def test_track():
 
 
 def test_kind_decided_by_ha():
-    # Radio avec métadonnées minutées : reste une radio
+    # Radio with timed metadata: stays a radio
     assert build_now(snap(title="Song", artist="Band", duration=200, radio_content=True)).kind == "radio"
-    # Morceau sans durée : reste un morceau
+    # Track without duration: stays a track
     assert build_now(snap(title="Song", artist="Band", radio_content=False)).kind == "track"
 
 

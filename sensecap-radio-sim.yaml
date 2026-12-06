@@ -1,18 +1,22 @@
-# Simulateur sur la machine de développement (macOS/Linux) : même interface et même logique
-# que l'appareil, dans une fenêtre SDL de 480 x 480. La souris remplace le doigt.
-# Prérequis : brew install sdl2
-# Lancement : .venv/bin/esphome run sensecap-radio-sim.yaml
-# Pour le relier à Home Assistant : Paramètres > Appareils et services > Ajouter > ESPHome,
-# hôte = IP de cette machine (IP Tailscale si HA est sur un autre site), port 6053.
+# Simulator on the development machine (macOS/Linux): same UI and same logic
+# as the device, in a 480 x 480 SDL window. The mouse replaces the finger.
+# Prerequisite: brew install sdl2
+# Run: .venv/bin/esphome run sensecap-radio-sim.yaml
+# To connect it to Home Assistant: Settings > Devices & services > Add > ESPHome,
+# host = IP of this machine (Tailscale IP if HA is on another site), port 6053.
 
 substitutions:
   name: sensecap-radio-sim
   friendly_name: "Écran radio (simulateur)"
-  # HA sur un autre site : adresse joignable depuis la machine du simulateur (Tailscale par exemple).
-  ha_url: !secret sim_ha_url   # adresse de Home Assistant, sans / final
-  # Entités créées par l'intégration HA esp32_hamusic_display
+  # HA on another site: address reachable from the simulator machine (Tailscale for example).
+  ha_url: !secret sim_ha_url   # Home Assistant address, without trailing /
+  # Entities created by the esp32_hamusic_display HA integration
   now_entity: sensor.hamusic_now
   presets_entity: sensor.hamusic_presets
+  # Default display language: en or fr. The choice made on the settings screen overrides it.
+  language: fr
+  # Caption under the volume banner (the speakers the volume applies to)
+  speakers_label: "Salon · 2 HomePod"
 
 esphome:
   name: ${name}
@@ -25,7 +29,7 @@ logger:
   level: DEBUG
 
 api:
-  reboot_timeout: 0s   # sans HA connecté, ne pas quitter au bout de 15 min
+  reboot_timeout: 0s   # without HA connected, do not exit after 15 min
 
 display:
   - platform: sdl
@@ -44,7 +48,7 @@ touchscreen:
     on_touch:
       - script.execute: wake
 
-# Rétroéclairage fictif : la luminosité demandée s'affiche dans les logs
+# Fake backlight: the requested brightness is shown in the logs
 output:
   - platform: template
     id: backlight_pwm
@@ -52,13 +56,13 @@ output:
     write_action:
       - logger.log:
           level: VERBOSE
-          format: "Rétroéclairage : %.0f %%"
+          format: "Backlight: %.0f %%"
           args: [state * 100]
 
 light:
   - platform: monochromatic
     id: backlight
-    name: "Rétroéclairage"
+    name: "Backlight"
     output: backlight_pwm
     restore_mode: ALWAYS_ON
 

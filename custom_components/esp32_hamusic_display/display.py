@@ -1,7 +1,7 @@
-"""Calcul du contrat d'affichage : ce que l'écran affiche, déjà prêt.
+"""Display contract computation: what the display shows, ready to use.
 
-Fonctions pures (sans HA), testées à part. Toute la logique qui était dans le firmware
-(nettoyage des métadonnées, pub, état de chargement, couleurs) est ici.
+Pure functions (no HA), tested separately. All the logic that used to live in the firmware
+(metadata cleanup, ads, loading state, colors) is here.
 """
 
 from __future__ import annotations
@@ -10,19 +10,29 @@ from dataclasses import asdict, dataclass, field
 import re
 import unicodedata
 
-# Valeurs vides envoyées par les lecteurs pour un attribut absent
+# Empty values sent by players for a missing attribute
 _EMPTY = {"", "none", "null", "unknown", "unavailable"}
-# Nom de fichier ou adresse d'un flux, que Music Assistant met parfois en titre (« fip-hifi.aac »)
+# Stream file name or URL, which Music Assistant sometimes puts in the title ("fip-hifi.aac")
 _STREAM = re.compile(r"^(https?://\S+|\S+\.(aacp?|mp3|m3u8?|pls|ogg|opus|flac))$", re.IGNORECASE)
 
-# Palette sombre et mate pour les stations sans couleur définie (identique à l'ancien firmware)
+# Dark, muted palette for stations without a defined color (same as the old firmware)
 _PALETTE = ["#2E4A62", "#5B3A6E", "#6E3A3A", "#2F5E4E", "#6B5426", "#3A4A7A", "#5E2F4F", "#36565E"]
 
-AD_TITLE = "Volume réduit · reprise sous 45 s"
+# Contract v2 codes. The display translates them; the integration sends no human text of its own.
+HINT_LOADING = "loading"      # line 2 while a new station is confirmed
+HINT_AD = "ad"                # pre-roll ad: volume lowered, back within ad_until
+HINT_STOPPED = "stopped"
+HINT_NO_TITLE = "no_title"    # radio playing without announced metadata
+STATUS_LOADING = "loading"
+STATUS_ERROR = "error"        # see `error`
+STATUS_STOPPED = "stopped"    # tap to restart
+STATUS_AD = "ad"
+STATUS_LIVE = "live"
+ERROR_UNREACHABLE = "unreachable"
 
 
 def clean(value: object) -> str:
-    """Texte affichable, ou "" pour une valeur absente."""
+    """Displayable text, or "" for a missing value."""
     if value is None:
         return ""
     text = str(value).strip()
@@ -30,18 +40,18 @@ def clean(value: object) -> str:
 
 
 def is_stream_name(text: str) -> bool:
-    """Vrai si le « titre » n'est que le nom du flux."""
+    """True if the "title" is just the stream name."""
     return bool(_STREAM.match(text))
 
 
 def slug(name: str) -> str:
-    """Identifiant stable d'une station : « Radio Meuh » -> « radio_meuh », « NTS 1 » -> « nts_1 »."""
+    """Stable station id: "Radio Meuh" -> "radio_meuh", "NTS 1" -> "nts_1"."""
     text = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
     return re.sub(r"[^a-z0-9]+", "_", text).strip("_") or "station"
 
 
 def name_color(name: str) -> str:
-    """Couleur stable tirée du nom (FNV-1a, comme l'ancien firmware)."""
+    """Stable color derived from the name (FNV-1a, like the old firmware)."""
     h = 2166136261
     for byte in name.encode():
         h = ((h ^ byte) * 16777619) & 0xFFFFFFFF
@@ -50,7 +60,7 @@ def name_color(name: str) -> str:
 
 
 def text_on(bg: str) -> str:
-    """Noir sur fond clair, blanc sinon."""
+    """Black on a light background, white otherwise."""
     try:
         v = int(bg.lstrip("#"), 16)
     except ValueError:
@@ -61,14 +71,14 @@ def text_on(bg: str) -> str:
 
 @dataclass
 class Station:
-    """Une station de la grille."""
+    """A station of the grid."""
 
     name: str
     bg: str = ""
-    logo: str = ""               # logo 300 x 300 servi par HA, "" si aucun (ou pas encore prêt)
+    logo: str = ""               # 300 x 300 logo served by HA, "" if none (or not ready yet)
     badge: str = ""              # logo 120 x 120
-    tile: str = ""               # case de la grille 112 x 112
-    placeholder_title: str = ""  # titre d'attente diffusé pendant la pub d'entrée
+    tile: str = ""               # 112 x 112 grid tile
+    placeholder_title: str = ""  # placeholder title broadcast during the pre-roll ad
 
     @property
     def id(self) -> str:
@@ -81,54 +91,55 @@ class Station:
 
 @dataclass
 class PlayerSnapshot:
-    """Ce qu'on lit dans HA à un instant donné."""
+    """What is read from HA at a given moment."""
 
-    state: str = "off"            # état du media_player
+    state: str = "off"            # media_player state
     title: str = ""
     artist: str = ""
     album: str = ""
-    picture: str = ""             # entity_picture du lecteur
+    picture: str = ""             # player's entity_picture
     duration: float | None = None
     position: float | None = None
-    position_at: float | None = None  # horodatage Unix de `position`
+    position_at: float | None = None  # Unix timestamp of `position`
     volume: float | None = None
-    station: str = ""             # option courante de la liste des stations
+    station: str = ""             # current option of the station list
     stations: list[Station] = field(default_factory=list)
-    ad_volume: float | None = None  # > 0 pendant une pub d'entrée
-    ad_since: float | None = None   # début de la pub (horodatage Unix)
-    loading: bool = False         # lancement demandé, nouveau contenu pas encore confirmé
-    error: str = ""               # dernier lancement en échec
-    radio_content: bool | None = None  # le lecteur joue-t-il la station choisie ? (None = déduire de la durée)
+    ad_volume: float | None = None  # > 0 during a pre-roll ad
+    ad_since: float | None = None   # ad start (Unix timestamp)
+    loading: bool = False         # launch requested, new content not confirmed yet
+    error: str = ""               # last launch failed
+    radio_content: bool | None = None  # is the player playing the selected station? (None = infer from duration)
     can_next_track: bool = False
     can_prev_track: bool = False
     can_volume: bool = True
     volume_min: float = 0.0
     volume_max: float = 1.0
-    # Métadonnées venues d'une autre source (FIP…), prioritaires sur celles du lecteur
+    # Metadata from another source (FIP...), takes precedence over the player's
     extra_title: str = ""
     extra_artist: str = ""
     extra_cover: str = ""
 
 
 AD_DURATION = 45.0
-DOC_VERSION = 1
+DOC_VERSION = 2
 
 
 @dataclass
 class NowPlaying:
-    """Contrat d'affichage : contenu du document `doc` de sensor.hamusic_now (sans `v` ni `rev`)."""
+    """Display contract: content of the `doc` document of sensor.hamusic_now (without `v` or `rev`)."""
 
     state: str
-    kind: str          # "radio" ou "track"
-    context: str       # ligne 1
-    title: str         # ligne 2
-    artist: str        # ligne 3
-    status: str        # ligne d'état ("" si la barre de progression est affichée)
-    live: bool         # point rouge « en direct »
-    ad: bool           # pub d'entrée en cours
+    kind: str          # "radio" or "track"
+    context: str       # line 1
+    title: str         # line 2: real title only, "" when none
+    artist: str        # line 3: real artist only
+    hint: str          # HINT_* code shown on line 2 instead of the title, "" to show the title
+    status: str        # STATUS_* code, "" when the progress bar is shown
+    live: bool         # red "live" dot
+    ad: bool           # pre-roll ad in progress
     ad_until: float | None
     error: str
-    cover: str         # pochette plein cadre, "" si aucune (ou pas encore prête)
+    cover: str         # full-frame cover, "" if none (or not ready yet)
     logo: str
     badge: str
     bg: str
@@ -139,7 +150,7 @@ class NowPlaying:
     volume: float | None
     volume_min: float
     volume_max: float
-    preset: str        # identifiant de la station en cours, "" si aucune
+    preset: str        # id of the current station, "" if none
     can: dict[str, bool]
 
     def content(self) -> dict:
@@ -147,7 +158,7 @@ class NowPlaying:
 
 
 def build_now(snap: PlayerSnapshot) -> NowPlaying:
-    """Applique les règles d'affichage à un instantané du lecteur."""
+    """Applies the display rules to a player snapshot."""
     station = snap.station
     st = next((s for s in snap.stations if s.name == station), Station(station) if station else None)
 
@@ -158,22 +169,22 @@ def build_now(snap: PlayerSnapshot) -> NowPlaying:
         kind = "radio" if snap.radio_content else "track"
 
     playing = snap.state == "playing"
-    loading = snap.loading  # décidé par le moteur : un nouveau contenu doit être confirmé
+    loading = snap.loading  # decided by the engine: new content must be confirmed
     stopped = not playing and not loading and snap.state != "buffering"
     state = "loading" if loading else snap.state
 
-    # Titre et artiste : d'abord la source dédiée (FIP…), sinon le lecteur, nettoyés
+    # Title and artist: the dedicated source (FIP...) first, otherwise the player, cleaned up
     title = clean(snap.extra_title) or clean(snap.title)
     artist = clean(snap.extra_artist) if snap.extra_title else clean(snap.artist)
     if is_stream_name(title) or title == station:
         title = ""
     if artist == station:
         artist = ""
-    if len(title) <= 3 and len(artist) <= 3:  # métadonnées parasites (« y C »)
+    if len(title) <= 3 and len(artist) <= 3:  # junk metadata ("y C")
         title = artist = ""
 
     ad = kind == "radio" and snap.ad_volume is not None and snap.ad_volume > 0
-    # Titre d'attente diffusé pendant la pub d'entrée : ni titre, ni pochette
+    # Placeholder title broadcast during the pre-roll ad: no title, no cover
     placeholder = bool(st and st.placeholder_title and title == st.placeholder_title)
     if placeholder:
         title = artist = ""
@@ -185,28 +196,29 @@ def build_now(snap: PlayerSnapshot) -> NowPlaying:
         context = station or "Radio"
 
     if loading:
-        line2, line3 = "Chargement…", ""
+        hint = HINT_LOADING
     elif ad:
-        line2, line3 = AD_TITLE, ""
+        hint = HINT_AD
     elif stopped:
-        line2, line3 = "Arrêté", ""
+        hint = HINT_STOPPED
     elif title:
-        line2, line3 = title, artist
+        hint = ""
     else:
-        line2, line3 = "Pas de titre annoncé", ""
+        hint = HINT_NO_TITLE
+    line2, line3 = (title, artist) if not hint else ("", "")
 
     if loading:
-        status = "Connexion au flux"
+        status = STATUS_LOADING
     elif snap.error and stopped:
-        status = snap.error
+        status = STATUS_ERROR
     elif kind == "track" and not ad:
         status = ""
     elif stopped:
-        status = "Arrêté · tap pour relancer"
+        status = STATUS_STOPPED
     elif ad:
-        status = "Publicité"
+        status = STATUS_AD
     else:
-        status = "En direct"
+        status = STATUS_LIVE
 
     cover = ""
     if not hide_meta and not loading and not stopped:
@@ -223,6 +235,7 @@ def build_now(snap: PlayerSnapshot) -> NowPlaying:
         context=context,
         title=line2,
         artist=line3,
+        hint=hint,
         status=status,
         live=playing and radio and not ad and not loading,
         ad=ad,
@@ -250,7 +263,7 @@ def build_now(snap: PlayerSnapshot) -> NowPlaying:
 
 
 def presets_items(stations: list[Station]) -> list[dict]:
-    """Liste `items` du document de sensor.hamusic_presets."""
+    """`items` list of the sensor.hamusic_presets document."""
     items = []
     for s in stations:
         bg, fg = s.colors()

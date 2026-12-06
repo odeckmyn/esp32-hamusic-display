@@ -1,8 +1,8 @@
-"""Images préparées pour l'écran : téléchargement, mise au format, cache sur disque.
+"""Images prepared for the display: download, formatting, on-disk cache.
 
-Chaque image est servie à la taille exacte de son emplacement, sous une adresse qui contient le
-hachage de ses octets : `/api/esp32_hamusic_display/img/<hash>.<ext>`. L'adresse est donc immuable,
-et impossible à deviner sans connaître le contenu. La vue HTTP ne sert que des fichiers déjà prêts.
+Each image is served at the exact size of its slot, under a URL that contains the hash of its
+bytes: `/api/esp32_hamusic_display/img/<hash>.<ext>`. The URL is therefore immutable, and
+impossible to guess without knowing the content. The HTTP view only serves files that are ready.
 """
 
 from __future__ import annotations
@@ -31,24 +31,24 @@ _LOGGER = logging.getLogger(__name__)
 URL_PREFIX = f"/api/{DOMAIN}/img"
 NAME_RE = re.compile(r"^[0-9a-f]{20}\.(jpg|png)$")
 
-# Tailles des emplacements de l'écran (480 x 480)
+# Sizes of the display slots (480 x 480)
 COVER = 480
 LOGO = 300
 BADGE = 120
 TILE = 112
 
-# Garde-fous sur les images venues de l'extérieur
+# Safeguards for images coming from outside
 MAX_BYTES = 8 * 1024 * 1024
 MAX_PIXELS = 30_000_000
 FETCH_TIMEOUT = 10
 MAX_REDIRECTS = 3
 
-# Cache borné : les fichiers les plus anciens partent, sauf ceux encore référencés
+# Bounded cache: the oldest files go first, except those still referenced
 CACHE_MAX_FILES = 300
 
 
 class ImageError(Exception):
-    """Image introuvable, trop grosse ou illisible."""
+    """Image not found, too large or unreadable."""
 
 
 def _hash_name(data: bytes, ext: str) -> str:
@@ -61,12 +61,12 @@ def _open(data: bytes) -> Image.Image:
         img = Image.open(io.BytesIO(data))
         img.load()
     except (OSError, Image.DecompressionBombError) as err:
-        raise ImageError(f"image illisible : {err}") from err
+        raise ImageError(f"unreadable image: {err}") from err
     return ImageOps.exif_transpose(img)
 
 
 def _flatten(img: Image.Image, bg: str) -> Image.Image:
-    """Image opaque : la transparence est posée sur la couleur de fond."""
+    """Opaque image: transparency is laid over the background color."""
     if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
         rgba = img.convert("RGBA")
         canvas = Image.new("RGB", rgba.size, bg)
@@ -76,7 +76,7 @@ def _flatten(img: Image.Image, bg: str) -> Image.Image:
 
 
 def render_cover(data: bytes) -> bytes:
-    """Pochette : recadrée au centre en carré, 480 x 480, JPEG de base sans métadonnées."""
+    """Cover: center-cropped to a square, 480 x 480, baseline JPEG without metadata."""
     img = _flatten(_open(data), "#000000")
     img = ImageOps.fit(img, (COVER, COVER), Image.Resampling.LANCZOS)
     out = io.BytesIO()
@@ -84,13 +84,13 @@ def render_cover(data: bytes) -> bytes:
     return out.getvalue()
 
 
-LOGO_FILL = 0.76  # part du côté occupée par le logo, comme la synchro actuelle
+LOGO_FILL = 0.76  # share of the side taken by the logo, like the current sync
 
 
 def _trim(img: Image.Image, tolerance: int = 12) -> Image.Image:
-    """Retire la marge unie autour du logo (couleur des quatre coins), sinon rend l'image telle quelle.
+    """Removes the plain margin around the logo (color of the four corners), else returns the image as is.
 
-    Une image dont les coins diffèrent (photo, logo à fond perdu) n'est pas touchée.
+    An image whose corners differ (photo, full-bleed logo) is left untouched.
     """
     w, h = img.size
     corners = [img.getpixel(xy) for xy in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1))]
@@ -105,7 +105,7 @@ def _trim(img: Image.Image, tolerance: int = 12) -> Image.Image:
 
 
 def _ring(img: Image.Image, inset: int) -> list[tuple[int, int, int]]:
-    """Pixels du contour situé à `inset` pixels du bord."""
+    """Pixels of the outline located `inset` pixels from the edge."""
     w, h = img.size
     x0, y0, x1, y1 = inset, inset, w - 1 - inset, h - 1 - inset
     if x1 <= x0 or y1 <= y0:
@@ -117,11 +117,11 @@ def _ring(img: Image.Image, inset: int) -> list[tuple[int, int, int]]:
 
 
 def _shave(img: Image.Image, bg: str, max_px: int = 3) -> Image.Image:
-    """Retire le liseré d'anticrénelage d'un logo à fond plein de la couleur `bg`.
+    """Removes the anti-aliasing fringe of a logo with a solid `bg` background.
 
-    Un carré rouge rogné sur une toile claire garde une rangée de pixels mélangés ; posé sur un
-    fond rouge, elle dessinerait un cadre. On retire les rangées extérieures tant que celle juste
-    en dessous est presque entièrement de la couleur du fond.
+    A red square cropped from a light canvas keeps a row of blended pixels; laid on a red
+    background, that row would draw a frame. Outer rows are removed as long as the one just
+    inside is almost entirely the background color.
     """
     ref = ImageColor.getrgb(bg)
 
@@ -140,18 +140,18 @@ def _shave(img: Image.Image, bg: str, max_px: int = 3) -> Image.Image:
         img = img.crop((1, 1, img.width - 1, img.height - 1))
         shaved = True
     if shaved and min(img.size) > 4 * max_px:
-        # Bord du bloc repeint à la couleur exacte du fond : plus de coins arrondis ni de nuance
-        # légèrement différente qui dessineraient un cadre une fois l'image agrandie.
+        # Repaint the block edge in the exact background color: no more rounded corners or slightly
+        # different shade that would draw a frame once the image is enlarged.
         img = img.copy()
         ImageDraw.Draw(img).rectangle((0, 0, img.width - 1, img.height - 1), outline=ref, width=max_px)
     return img
 
 
 def render_logo(data: bytes, size: int, bg: str) -> bytes:
-    """Logo : marges unies retirées, puis centré sur `bg` dans un carré `size` x `size`, PNG opaque.
+    """Logo: plain margins removed, then centered on `bg` in a `size` x `size` square, opaque PNG.
 
-    Le logo occupe au plus 76 % du côté. Un logo déjà composé par la synchro (carré 480 sur son
-    fond) redonne le même cadrage ; un logo noyé dans une grande marge (image og:image) est agrandi.
+    The logo takes at most 76 % of the side. A logo already composed by the sync (480 square on its
+    background) gives the same framing; a logo lost in a large margin (og:image) is enlarged.
     """
     img = _shave(_trim(_flatten(_open(data), bg)), bg)
     inner = max(1, round(size * LOGO_FILL))
@@ -164,22 +164,22 @@ def render_logo(data: bytes, size: int, bg: str) -> bytes:
 
 
 class ImageStore:
-    """Fabrique et range les images, et sait si une image est prête."""
+    """Builds and stores the images, and knows whether an image is ready."""
 
     def __init__(self, hass: HomeAssistant, cache_dir: Path) -> None:
         self.hass = hass
         self.cache_dir = cache_dir
-        self._ready: dict[tuple, str] = {}       # (source, variante) -> adresse servie
-        self._failed: dict[tuple, float] = {}    # (source, variante) -> instant du dernier échec
+        self._ready: dict[tuple, str] = {}       # (source, variant) -> served URL
+        self._failed: dict[tuple, float] = {}    # (source, variant) -> time of the last failure
         self._tasks: dict[tuple, asyncio.Task] = {}
-        self._lock = asyncio.Semaphore(2)        # deux préparations à la fois au plus
+        self._lock = asyncio.Semaphore(2)        # at most two preparations at a time
 
-    # ------------------------------------------------------------------ accès
+    # ------------------------------------------------------------------ access
     def lookup(self, key: tuple) -> str | None:
         return self._ready.get(key)
 
     def pending(self, key: tuple) -> bool:
-        """Préparation en cours."""
+        """Preparation in progress."""
         return key in self._tasks
 
     def path_for(self, name: str) -> Path | None:
@@ -188,7 +188,7 @@ class ImageStore:
         return self.cache_dir / name
 
     def request(self, key: tuple, make: Callable[[], asyncio.Future], on_ready: Callable[[], None]) -> None:
-        """Lance la préparation de `key` si elle n'est ni prête, ni en cours, ni en échec récent."""
+        """Starts preparing `key` unless it is ready, in progress, or recently failed."""
         if key in self._ready or key in self._tasks:
             return
         failed_at = self._failed.get(key)
@@ -206,14 +206,14 @@ class ImageStore:
             self._ready[key] = f"{URL_PREFIX}/{name}"
             self._failed.pop(key, None)
         except (ImageError, aiohttp.ClientError, TimeoutError, OSError) as err:
-            _LOGGER.info("Image %s indisponible : %s", str(key[:2])[:160], err)
+            _LOGGER.info("Image %s unavailable: %s", str(key[:2])[:160], err)
             self._failed[key] = self.hass.loop.time()
         except Exception:
-            _LOGGER.exception("Préparation de l'image %s", str(key[:2])[:160])
+            _LOGGER.exception("Preparing image %s", str(key[:2])[:160])
             self._failed[key] = self.hass.loop.time()
         finally:
             self._tasks.pop(key, None)
-        # Prête ou en échec : le moteur republie (avec l'image, ou sans plus l'attendre)
+        # Ready or failed: the engine republishes (with the image, or without waiting for it any longer)
         on_ready()
 
     def _write(self, name: str, data: bytes) -> None:
@@ -228,7 +228,7 @@ class ImageStore:
         os.replace(tmp, target)
 
     async def async_prune(self, keep: set[str]) -> None:
-        """Supprime les fichiers en trop, les plus anciens d'abord, sauf ceux de `keep`."""
+        """Deletes excess files, oldest first, except those in `keep`."""
         await self.hass.async_add_executor_job(self._prune, keep)
 
     def _prune(self, keep: set[str]) -> None:
@@ -250,14 +250,14 @@ class ImageStore:
 
     # ------------------------------------------------------------------ sources
     async def fetch(self, url: str) -> bytes:
-        """Télécharge une image (adresse absolue, ou relative à HA), avec des limites."""
+        """Downloads an image (absolute URL, or relative to HA), with limits."""
         if url.startswith("/"):
             try:
                 url = get_url(self.hass, allow_external=False) + url
             except NoURLAvailableError as err:
-                raise ImageError("adresse interne de HA inconnue") from err
+                raise ImageError("HA internal URL unknown") from err
         if not url.startswith(("http://", "https://")):
-            raise ImageError("adresse non prise en charge")
+            raise ImageError("unsupported URL")
         session = async_get_clientsession(self.hass)
         async with session.get(
             url, timeout=aiohttp.ClientTimeout(total=FETCH_TIMEOUT), max_redirects=MAX_REDIRECTS
@@ -266,23 +266,23 @@ class ImageStore:
                 raise ImageError(f"HTTP {resp.status}")
             length = resp.headers.get("Content-Length")
             if length and length.isdigit() and int(length) > MAX_BYTES:
-                raise ImageError("image trop grosse")
+                raise ImageError("image too large")
             data = bytearray()
             async for chunk in resp.content.iter_chunked(65536):
                 data += chunk
                 if len(data) > MAX_BYTES:
-                    raise ImageError("image trop grosse")
+                    raise ImageError("image too large")
         return bytes(data)
 
     async def read_file(self, path: Path) -> bytes:
         def _read() -> bytes:
             if path.stat().st_size > MAX_BYTES:
-                raise ImageError("image trop grosse")
+                raise ImageError("image too large")
             return path.read_bytes()
 
         return await self.hass.async_add_executor_job(_read)
 
-    # ------------------------------------------------------------------ variantes
+    # ------------------------------------------------------------------ variants
     async def make_cover(self, url: str) -> tuple[bytes, str]:
         raw = await self.fetch(url)
         return await self.hass.async_add_executor_job(render_cover, raw), "jpg"

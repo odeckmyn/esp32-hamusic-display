@@ -1,7 +1,7 @@
-// Aides à l'affichage pour l'écran musique, et les deux documents reçus de Home Assistant.
-// Justification : la structure des documents et ces conversions ne s'expriment pas en YAML ;
-// les regrouper ici évite de les recopier dans plusieurs lambdas. Toute la logique (choix des
-// textes, des images, des commandes) est faite dans HA par l'intégration esp32_hamusic_display.
+// Display helpers for the music screen, and the two documents received from Home Assistant.
+// Rationale: the document structure and these conversions cannot be expressed in YAML;
+// grouping them here avoids copying them into several lambdas. All the logic (choice of
+// texts, images, commands) is done in HA by the esp32_hamusic_display integration.
 #pragma once
 
 #include <cmath>
@@ -13,23 +13,23 @@
 
 namespace radio {
 
-// Version du format des documents comprise par ce firmware
-static const int DOC_VERSION = 1;
+// Document format version understood by this firmware
+static const int DOC_VERSION = 2;
 
-// Document de sensor.hamusic_now (attribut `doc`), appliqué d'un bloc
+// Document of sensor.hamusic_now (`doc` attribute), applied all at once
 struct NowDoc {
   bool valid = false;
   long rev = -1;
   std::string state = "off";   // playing, paused, buffering, loading, idle, off, unavailable
-  std::string kind = "radio";  // radio ou track
-  std::string context, title, artist, status, error;
+  std::string kind = "radio";  // radio or track
+  std::string context, title, artist, hint, status, error;  // hint/status/error: codes (contract v2)
   bool live = false, ad = false;
   double ad_until = NAN;
-  std::string cover, logo, badge;  // chemins servis par HA ("" si aucun)
+  std::string cover, logo, badge;  // paths served by HA ("" if none)
   uint32_t bg = 0x333333, fg = 0xFFFFFF;
   double duration = NAN, position = NAN, position_at = NAN;
   double volume = NAN, volume_min = 0, volume_max = 1;
-  std::string preset;              // identifiant de la station en cours
+  std::string preset;              // id of the current station
   bool can_play_pause = true, can_next = false, can_previous = false, can_volume = false;
 
   bool playing() const { return state == "playing"; }
@@ -37,13 +37,13 @@ struct NowDoc {
   bool stopped() const { return state != "playing" && state != "loading" && state != "buffering"; }
 };
 
-// Une station de la grille (document de sensor.hamusic_presets)
+// A station of the grid (document of sensor.hamusic_presets)
 struct Preset {
   std::string id, name, tile;
   uint32_t bg = 0x333333, fg = 0xFFFFFF;
 };
 
-// Dernier document valide de sensor.hamusic_now, et stations de la grille dans l'ordre
+// Last valid document of sensor.hamusic_now, and the grid stations in order
 inline NowDoc &now() {
   static NowDoc doc;
   return doc;
@@ -53,7 +53,7 @@ inline std::vector<Preset> &presets() {
   return list;
 }
 
-// Chemin servi par HA -> URL complète ("" reste "")
+// Path served by HA -> full URL ("" stays "")
 inline std::string url(const std::string &base, const std::string &path) {
   if (path.empty() || path.rfind("http://", 0) == 0 || path.rfind("https://", 0) == 0)
     return path;
@@ -69,7 +69,7 @@ inline std::string mmss(double seconds) {
   return buf;
 }
 
-// "#E2007A" -> 0xE2007A ; valeur par défaut si illisible.
+// "#E2007A" -> 0xE2007A; fallback value if unreadable.
 inline uint32_t parse_color(const std::string &s, uint32_t fallback) {
   if (s.size() != 7 || s[0] != '#')
     return fallback;
@@ -78,20 +78,20 @@ inline uint32_t parse_color(const std::string &s, uint32_t fallback) {
   return (end && *end == '\0') ? static_cast<uint32_t>(v) : fallback;
 }
 
-// Couleur de texte lisible sur un fond donné : noir sur fond clair, blanc sinon
+// Readable text color on a given background: black on a light background, white otherwise
 inline uint32_t text_on(uint32_t bg) {
   const uint32_t r = (bg >> 16) & 0xFF, g = (bg >> 8) & 0xFF, b = bg & 0xFF;
   return (r * 299 + g * 587 + b * 114) / 1000 > 160 ? 0x000000 : 0xFFFFFF;
 }
 
-// Fond très sombre (noir, presque noir) : la case se confondrait avec le fond de l'écran
+// Very dark background (black, almost black): the tile would blend into the screen background
 inline bool is_dark(uint32_t bg) {
   const uint32_t r = (bg >> 16) & 0xFF, g = (bg >> 8) & 0xFF, b = bg & 0xFF;
   return (r * 299 + g * 587 + b * 114) / 1000 < 40;
 }
 
-// Initiales (2 mots au plus) : "Radio Meuh" -> "RM", "FIP" -> "FIP", "dublab" -> "D".
-// Un mot entièrement en majuscules de 4 lettres au plus est gardé tel quel.
+// Initials (2 words at most): "Radio Meuh" -> "RM", "FIP" -> "FIP", "dublab" -> "D".
+// A fully uppercase word of 4 letters or fewer is kept as is.
 inline std::string initials(const std::string &name) {
   std::vector<std::string> words;
   std::string w;

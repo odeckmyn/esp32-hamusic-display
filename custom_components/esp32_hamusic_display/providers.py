@@ -1,7 +1,7 @@
-"""Sources externes de métadonnées : Radio France (FIP…), recherche de pochettes (iTunes, Deezer).
+"""External metadata sources: Radio France (FIP...), cover search (iTunes, Deezer).
 
-Chaque réponse est rattachée par l'appelant à la station ou au morceau qui l'a demandée : une
-réponse qui arrive après un changement est ignorée par le moteur.
+The caller ties each response to the station or track that requested it: a response that
+arrives after a change is ignored by the engine.
 """
 
 from __future__ import annotations
@@ -28,16 +28,16 @@ DEEZER_URL = "https://api.deezer.com/search"
 
 @dataclass
 class LiveMeta:
-    """Ce qui passe sur une station, d'après sa source dédiée."""
+    """What is on air on a station, according to its dedicated source."""
 
     title: str
     artist: str
     cover: str
-    end: float | None  # fin prévue (horodatage Unix), pour savoir quand redemander
+    end: float | None  # expected end (Unix timestamp), to know when to ask again
 
 
 def parse_station_ids(text: str) -> dict[str, int]:
-    """« fip=7, france_inter=1 » -> {"fip": 7, "france_inter": 1}."""
+    """Parse "fip=7, france_inter=1" into {"fip": 7, "france_inter": 1}."""
     result = {}
     for part in re.split(r"[,\n;]+", text or ""):
         if "=" in part:
@@ -48,10 +48,10 @@ def parse_station_ids(text: str) -> dict[str, int]:
 
 
 def pick_livemeta(data: dict[str, Any], now: float) -> LiveMeta | None:
-    """Étape en cours dans la réponse livemeta : un morceau de préférence, sinon l'émission.
+    """Current step in the livemeta response: a track if possible, otherwise the show.
 
-    Une réponse périmée (aucune étape en cours) ne donne rien : c'est le cas de France Inter, dont
-    le flux livemeta n'est plus tenu à jour.
+    A stale response (no current step) yields nothing: this is the case for France Inter, whose
+    livemeta feed is no longer kept up to date.
     """
     steps = data.get("steps") or {}
     current = [s for s in steps.values() if isinstance(s, dict) and s.get("start", 0) <= now < s.get("end", 0)]
@@ -83,10 +83,10 @@ async def fetch_livemeta(hass: HomeAssistant, station_id: int) -> LiveMeta | Non
     return pick_livemeta(data, time.time())
 
 
-# ---------------------------------------------------------------------- recherche de pochettes
+# ---------------------------------------------------------------------- cover search
 def _norm(text: str) -> str:
     text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
-    text = re.sub(r"\(.*?\)|\[.*?\]", " ", text)  # « (Kaytranada Remix) », « [Live] »
+    text = re.sub(r"\(.*?\)|\[.*?\]", " ", text)  # "(Kaytranada Remix)", "[Live]"
     return re.sub(r"[^a-z0-9]+", " ", text).strip()
 
 
@@ -95,7 +95,7 @@ def _first_artist(artist: str) -> str:
 
 
 def matches(want_artist: str, want_title: str, got_artist: str, got_title: str) -> bool:
-    """Le résultat correspond-il au morceau ? (artiste principal et début du titre)"""
+    """Does the result match the track? (main artist and start of the title)"""
     wa, ga = _norm(_first_artist(want_artist)), _norm(got_artist)
     wt, gt = _norm(want_title), _norm(got_title)
     if not wa or not wt or not ga or not gt:
@@ -135,13 +135,13 @@ async def search_deezer(hass: HomeAssistant, artist: str, title: str) -> str:
 
 
 class CoverSearch:
-    """Pochette d'un morceau à partir de l'artiste et du titre, avec cache (résultats et échecs)."""
+    """Track cover from artist and title, with a cache (hits and misses)."""
 
     MAX_ENTRIES = 500
 
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
-        self._cache: dict[tuple[str, str], str] = {}  # "" = rien trouvé
+        self._cache: dict[tuple[str, str], str] = {}  # "" = nothing found
         self._pending: set[tuple[str, str]] = set()
 
     @staticmethod
@@ -149,11 +149,11 @@ class CoverSearch:
         return _norm(artist), _norm(title)
 
     def lookup(self, artist: str, title: str) -> str | None:
-        """Adresse trouvée, "" si rien, None si pas encore cherché."""
+        """URL found, "" if nothing, None if not searched yet."""
         return self._cache.get(self.key(artist, title))
 
     def pending(self, artist: str, title: str) -> bool:
-        """Recherche en cours."""
+        """Search in progress."""
         return self.key(artist, title) in self._pending
 
     def request(self, artist: str, title: str, on_done) -> None:
@@ -169,8 +169,8 @@ class CoverSearch:
             for search in (search_itunes, search_deezer):
                 try:
                     found = await search(self.hass, artist, title)
-                except Exception as err:  # noqa: BLE001 - un service en panne ne doit rien casser
-                    _LOGGER.debug("Recherche de pochette (%s) : %s", search.__name__, err)
+                except Exception as err:  # noqa: BLE001 - a failing service must not break anything
+                    _LOGGER.debug("Cover search (%s): %s", search.__name__, err)
                 if found:
                     break
         finally:
@@ -178,5 +178,5 @@ class CoverSearch:
         if len(self._cache) >= self.MAX_ENTRIES:
             self._cache.pop(next(iter(self._cache)))
         self._cache[key] = found
-        _LOGGER.debug("Pochette de « %s – %s » : %s", artist, title, found or "introuvable")
+        _LOGGER.debug("Cover for \"%s – %s\": %s", artist, title, found or "not found")
         on_done()

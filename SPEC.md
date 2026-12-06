@@ -35,7 +35,7 @@ Since phase 4 the screen only talks to the **ESP32 HAMusic Display integration**
 
 | Entity | Attribute | Content |
 |---|---|---|
-| `sensor.hamusic_now` | `doc` | JSON: state (`playing`, `paused`, `idle`, `loading`), kind, station name, title, artist, status line, error, live / ad flags, image paths (`cover`, `logo`, `badge`), colors, progress (`duration`, `position`, `position_at`), volume and its range, current preset, `can_*` flags |
+| `sensor.hamusic_now` | `doc` | JSON: state (`playing`, `paused`, `idle`, `loading`), kind, station name, title, artist, `hint` / `status` / `error` codes translated on screen, live / ad flags, image paths (`cover`, `logo`, `badge`), colors, progress (`duration`, `position`, `position_at`), volume and its range, current preset, `can_*` flags |
 | `sensor.hamusic_presets` | `doc` | JSON: ordered list of presets (`id`, `name`, tile image, colors) |
 
 - Each document carries `v` (contract version, 1) and `rev`. The firmware ignores a document whose version it does not know.
@@ -101,6 +101,7 @@ The placeholder title (`Radiomeuh.com`) is also filtered by text, in addition to
 
 - Volume (2 → 70 %, both HomePods). During an ad: slider greyed out, saved value shown, with the note « Réglable après la pub » ("Adjustable after the ad").
 - Brightness.
+- Language: English or Français (native names). Default from the `language` substitution; the choice is kept across reboots.
 - Sleep when stopped: 1 min, 5 min, 15 min, never.
 - Footer: tracked entity, IP, 4-level Wi-Fi signal icon.
 

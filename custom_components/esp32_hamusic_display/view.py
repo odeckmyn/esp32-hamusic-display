@@ -1,7 +1,7 @@
-"""Vue HTTP qui sert les images préparées, sans authentification (l'ESP32 n'a pas de jeton).
+"""HTTP view serving the prepared images, without authentication (the ESP32 has no token).
 
-Elle ne sert que des fichiers du cache dont le nom est un hachage : rien à énumérer, aucune adresse
-fixe du type « pochette actuelle », et aucune requête ne déclenche de téléchargement vers l'extérieur.
+It only serves cache files whose name is a hash: nothing to enumerate, no fixed URL such as
+"current cover", and no request ever triggers an outbound download.
 """
 
 from __future__ import annotations

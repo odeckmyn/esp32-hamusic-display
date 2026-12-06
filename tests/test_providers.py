@@ -1,4 +1,4 @@
-"""Sources externes : Radio France, recherche de pochettes, branchement dans le moteur."""
+"""External sources: Radio France, cover search, wiring into the engine."""
 
 import json
 import time
@@ -50,9 +50,9 @@ def test_pick_livemeta():
     meta = pick_livemeta(livemeta(now), now)
     assert (meta.title, meta.artist, meta.cover) == ("Dolce Vita", "Ryan Paris", "https://www.radiofrance.fr/s3/cover.jpg")
     assert meta.end == now + 150
-    # Pas de morceau : l'émission
+    # No track: the show
     assert pick_livemeta(livemeta(now, song=False), now).title == "Club Jazzafip"
-    # Flux périmé (cas de France Inter) : rien
+    # Stale feed (the France Inter case): nothing
     assert pick_livemeta(livemeta(now), now + 10_000) is None
 
 
@@ -110,7 +110,7 @@ async def test_fip_metadata_from_radio_france(hass, aioclient_mock):
 
 
 async def test_radio_france_polled_again(hass, aioclient_mock):
-    """La relance programmée de livemeta part bien (callback dans la boucle, pas dans un thread)."""
+    """The scheduled livemeta re-poll does fire (callback in the event loop, not in a thread)."""
     aioclient_mock.clear_requests()
     aioclient_mock.get("https://api.radiofrance.fr/livemeta/pull/7", json=livemeta(time.time()))
     aioclient_mock.get("https://www.radiofrance.fr/s3/cover.jpg", status=404)
@@ -137,5 +137,5 @@ async def test_cover_search_for_station_without_picture(hass, aioclient_mock):
     await hass.async_block_till_done(wait_background_tasks=True)
     urls = [str(call[1]) for call in aioclient_mock.mock_calls]
     assert any("itunes.apple.com" in u for u in urls)
-    assert any("covers.example/600x600bb.jpg" in u for u in urls)  # pochette trouvée, mise au format demandée
-    assert not any("radiofrance" in u for u in urls)  # Le Mellotron n'a pas de source dédiée
+    assert any("covers.example/600x600bb.jpg" in u for u in urls)  # cover found, formatting requested
+    assert not any("radiofrance" in u for u in urls)  # Le Mellotron has no dedicated source

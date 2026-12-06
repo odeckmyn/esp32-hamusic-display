@@ -22,7 +22,7 @@ The repository holds two parts:
            ESPHome screen (display only)
 ```
 
-> **Status (December 2026).** The integration works and is tested (contract v1, images, Radio France and cover
+> **Status (December 2026).** The integration works and is tested (contract v2, images, Radio France and cover
 > search). The firmware only reads the integration's two entities and calls its actions. Both run together against
 > a development Home Assistant; neither has been validated on the real device yet.
 
@@ -83,7 +83,9 @@ cp secrets.yaml.example secrets.yaml
 
 Fill in `secrets.yaml`: Wi-Fi, fallback access point password, API key (`openssl rand -base64 32`), OTA password and the
 Home Assistant URL. The firmware reads `sensor.hamusic_now` and `sensor.hamusic_presets` (substitutions `now_entity` and
-`presets_entity`), so the integration must be installed first. Then build:
+`presets_entity`), so the integration must be installed first. The screen speaks English or French: set the default
+with the `language` substitution (`en` or `fr`); it can be changed on the settings screen. Texts live in
+[include/lang_en.h](include/lang_en.h) and [include/lang_fr.h](include/lang_fr.h). Then build:
 
 ```bash
 .venv/bin/esphome compile sensecap-radio.yaml

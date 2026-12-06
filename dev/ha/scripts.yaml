@@ -1,6 +1,6 @@
-# Lance la station choisie sur le faux lecteur : un peu de mise en mémoire tampon, puis des
-# métadonnées typiques de chaque station (FIP : nom du flux, comme Music Assistant ; Le Mellotron :
-# titre sans pochette, pour la recherche iTunes ; Radio Meuh et Groove Salad : pochette fournie).
+# Starts the selected station on the fake player: a bit of buffering, then metadata typical of
+# each station (FIP: stream name, like Music Assistant; Le Mellotron: title without a cover, for
+# the iTunes search; Radio Meuh and Groove Salad: cover provided).
 play_radio:
   alias: Lancer la station choisie
   mode: restart

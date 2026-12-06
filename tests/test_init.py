@@ -1,4 +1,4 @@
-"""Intégration chargée dans un HA de test : documents, actions, transitions."""
+"""Integration loaded in a test HA: documents, actions, transitions."""
 
 import json
 from datetime import timedelta
@@ -51,8 +51,8 @@ async def test_documents(hass):
     assert state.state == "playing"
     assert list(state.attributes) [:1] == ["doc"]
     doc = now_doc(hass)
-    assert doc["v"] == 1 and doc["context"] == "FIP" and doc["preset"] == "fip"
-    assert doc["title"] == "Pas de titre annoncé"
+    assert doc["v"] == 2 and doc["context"] == "FIP" and doc["preset"] == "fip"
+    assert (doc["title"], doc["hint"]) == ("", "no_title")
     rev = doc["rev"]
 
     presets = hass.states.get("sensor.hamusic_presets")
@@ -60,7 +60,7 @@ async def test_documents(hass):
     assert [i["id"] for i in pdoc["items"]] == ["fip", "radio_meuh", "nts_1"]
     assert pdoc["rev"] == presets.state
 
-    # Un changement de position seule ne republie pas un document radio inchangé
+    # A position-only change does not republish an unchanged radio document
     player(hass, media_title="fip-hifi.aac", media_artist="None", volume_level=0.3, media_content_id="fip",
            media_position=3)
     await hass.async_block_till_done()
@@ -98,7 +98,7 @@ async def test_actions(hass):
     await hass.services.async_call(DOMAIN, "next", {"display": "salon"}, blocking=True)
     assert select_next[0].data["entity_id"] == "input_select.radio_stations"
     assert script_on[0].data["entity_id"] == "script.play_radio"
-    # L'ancien flux joue encore : on reste en chargement
+    # The old stream is still playing: stay in loading
     assert hass.states.get("sensor.hamusic_now").state == "loading"
 
     await hass.services.async_call(DOMAIN, "play_preset", {"id": "radio_meuh"}, blocking=True)
@@ -106,12 +106,12 @@ async def test_actions(hass):
     await hass.services.async_call(DOMAIN, "play_preset", {"id": "inconnue"}, blocking=True)
     assert len(select_option) == 1
 
-    # Valeur envoyée en texte par ESPHome, bornée
+    # Value sent as text by ESPHome, clamped
     await hass.services.async_call(DOMAIN, "set_volume", {"level": "0.95"}, blocking=True)
     assert volume[0].data["volume_level"] == 0.7
     assert volume[0].data["entity_id"] == ["media_player.salon", "media_player.salon_2"]
 
-    # En chargement, play_pause annule
+    # While loading, play_pause cancels
     await hass.services.async_call(DOMAIN, "play_pause", {}, blocking=True)
     assert stop[0].data["entity_id"] == "media_player.salon"
     assert hass.states.get("sensor.hamusic_now").state == "playing"
@@ -130,7 +130,7 @@ async def test_track_play_pause(hass):
     player(hass, "paused", media_title="Song", media_artist="Band", media_duration=200)
     await hass.async_block_till_done()
     await hass.services.async_call(DOMAIN, "play_pause", {}, blocking=True)
-    assert len(play) == 1  # reprise du morceau, pas de relance de la radio
+    assert len(play) == 1  # track resumed, radio not restarted
     await hass.services.async_call(DOMAIN, "next", {}, blocking=True)
     assert len(next_track) == 1
 
@@ -141,11 +141,11 @@ async def test_launch_confirmed_by_new_content(hass):
     async_mock_service(hass, "script", "turn_on")
     await hass.services.async_call(DOMAIN, "next", {}, blocking=True)
     assert hass.states.get("sensor.hamusic_now").state == "loading"
-    # Même contenu : toujours en chargement
+    # Same content: still loading
     player(hass, media_title="fip-hifi.aac", media_artist="None", media_content_id="fip", media_position=5)
     await hass.async_block_till_done()
     assert hass.states.get("sensor.hamusic_now").state == "loading"
-    # Nouveau contenu : confirmé
+    # New content: confirmed
     player(hass, media_title="Jazz Carnival", media_artist="Azymuth", media_content_id="meuh")
     await hass.async_block_till_done()
     assert hass.states.get("sensor.hamusic_now").state == "playing"
@@ -161,7 +161,7 @@ async def test_launch_timeout(hass):
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=30))
     await hass.async_block_till_done()
     doc = now_doc(hass)
-    assert (doc["state"], doc["error"], doc["status"]) == ("idle", "Station injoignable", "Station injoignable")
+    assert (doc["state"], doc["error"], doc["status"]) == ("idle", "unreachable", "error")
 
 
 async def test_config_flow(hass):

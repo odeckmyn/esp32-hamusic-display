@@ -1,15 +1,20 @@
-# Affichage seul : l'écran lit deux documents préparés par l'intégration HA esp32_hamusic_display
-# (sensor.hamusic_now, sensor.hamusic_presets), télécharge les images qu'elle sert, et appelle ses
-# actions. Toute la logique (métadonnées, pochettes, logos, commandes) est dans HA.
-# Prérequis HA : l'intégration installée, et « Autoriser l'appareil à effectuer des actions Home
-# Assistant » coché dans les options ESPHome de l'appareil.
+# Display only: the screen reads two documents prepared by the esp32_hamusic_display HA integration
+# (sensor.hamusic_now, sensor.hamusic_presets), downloads the images it serves, and calls its
+# actions. All the logic (metadata, covers, logos, commands) lives in HA.
+# HA prerequisites: the integration installed, and "Allow the device to perform Home Assistant
+# actions" checked in the device's ESPHome options.
 
 esphome:
   includes:
+    - include/i18n_strings.h
+    - include/lang_en.h
+    - include/lang_fr.h
+    - include/i18n.h
     - include/radio.h
   on_boot:
     priority: -100
     then:
+      - script.execute: apply_language
       - script.execute: refresh_now
       - script.execute: refresh_grid
       - script.execute: refresh_sleep_buttons
@@ -27,20 +32,20 @@ time:
     id: ha_time
 
 globals:
-  # Le document « now » et la liste des stations sont dans radio::now() et radio::presets() (radio.h) :
-  # ESPHome déclare les globals avant d'inclure radio.h, elles ne peuvent pas avoir ses types.
+  # The "now" document and the station list live in radio::now() and radio::presets() (radio.h):
+  # ESPHome declares globals before including radio.h, so they cannot use its types.
   - id: presets_rev
     type: std::string
-  # Images : 0 = pochette, 1 = logo, 2 = badge. URL demandée, URL lancée, succès, nouvel essai.
+  # Images: 0 = cover, 1 = logo, 2 = badge. Requested URL, started URL, success, retry.
   - id: img_want
     type: std::array<std::string, 3>
   - id: img_started
     type: std::array<std::string, 3>
   - id: img_ok
     type: std::array<bool, 3>
-  - id: img_retry              # millis() après lequel retenter une image en échec (0 = rien)
+  - id: img_retry              # millis() after which to retry a failed image (0 = none)
     type: std::array<uint32_t, 3>
-  - id: art_shown              # la pochette est la couche affichée
+  - id: art_shown              # the cover is the displayed layer
     type: bool
     initial_value: "false"
   - id: volume_seen
@@ -49,32 +54,38 @@ globals:
   - id: radio_page
     type: int
     initial_value: "0"
-  - id: grid_urls              # URL demandée pour chacun des 6 emplacements de la grille
+  - id: grid_urls              # requested URL for each of the 6 grid slots
     type: std::array<std::string, 6>
   - id: brightness_pct
     type: int
     restore_value: true
     initial_value: "100"
-  - id: sleep_minutes          # 0 = jamais
+  - id: sleep_minutes          # 0 = never
     type: int
     restore_value: true
     initial_value: "5"
+  # Display language (i18n::EN / i18n::FR). Default from the "language" substitution; the choice made
+  # on the settings screen is kept across reboots.
+  - id: ui_language
+    type: int
+    restore_value: true
+    initial_value: 'i18n::parse("${language}")'
 
-# ---------------------------------------------------------------- images servies par HA (déjà à la bonne taille)
+# ---------------------------------------------------------------- images served by HA (already at the right size)
 image:
   - platform: file
     file: images/blank.png
     id: blank_img
     type: RGB565
 
-  # Pochette en plein cadre (JPEG 480 x 480)
+  # Full-frame cover (JPEG 480 x 480)
   - platform: online_image
     id: art_img
     url: "${ha_url}/api/esp32_hamusic_display/img/placeholder.png"
     format: AUTO
     type: RGB565
     resize: 480x480
-    double_buffer: true   # l'image affichée reste visible pendant le téléchargement de la suivante
+    double_buffer: true   # the displayed image stays visible while the next one downloads
     placeholder: blank_img
     on_download_finished:
       - lvgl.image.update:
@@ -88,17 +99,17 @@ image:
       - lambda: |-
           id(img_ok)[0] = false;
           id(img_retry)[0] = millis() + 10000;
-          ESP_LOGW("hamusic", "Pochette : échec (%s), nouvel essai dans 10 s", id(img_started)[0].c_str());
+          ESP_LOGW("hamusic", "Cover: failed (%s), retrying in 10 s", id(img_started)[0].c_str());
       - script.execute: refresh_now
 
-  # Logo de la station quand il n'y a pas de pochette (PNG 300 x 300, au-dessus du bandeau)
+  # Station logo when there is no cover (PNG 300 x 300, above the banner)
   - platform: online_image
     id: logo_img
     url: "${ha_url}/api/esp32_hamusic_display/img/placeholder.png"
     format: PNG
     type: RGB565
     resize: 300x300
-    double_buffer: true   # l'image affichée reste visible pendant le téléchargement de la suivante
+    double_buffer: true   # the displayed image stays visible while the next one downloads
     placeholder: blank_img
     on_download_finished:
       - lvgl.image.update:
@@ -112,17 +123,17 @@ image:
       - lambda: |-
           id(img_ok)[1] = false;
           id(img_retry)[1] = millis() + 10000;
-          ESP_LOGW("hamusic", "Logo : échec (%s), nouvel essai dans 10 s", id(img_started)[1].c_str());
+          ESP_LOGW("hamusic", "Logo: failed (%s), retrying in 10 s", id(img_started)[1].c_str());
       - script.execute: refresh_now
 
-  # Logo de la station dans le badge (PNG 120 x 120)
+  # Station logo in the badge (PNG 120 x 120)
   - platform: online_image
     id: badge_img
     url: "${ha_url}/api/esp32_hamusic_display/img/placeholder.png"
     format: PNG
     type: RGB565
     resize: 120x120
-    double_buffer: true   # l'image affichée reste visible pendant le téléchargement de la suivante
+    double_buffer: true   # the displayed image stays visible while the next one downloads
     placeholder: blank_img
     on_download_finished:
       - lvgl.image.update:
@@ -136,10 +147,10 @@ image:
       - lambda: |-
           id(img_ok)[2] = false;
           id(img_retry)[2] = millis() + 10000;
-          ESP_LOGW("hamusic", "Badge : échec (%s), nouvel essai dans 10 s", id(img_started)[2].c_str());
+          ESP_LOGW("hamusic", "Badge: failed (%s), retrying in 10 s", id(img_started)[2].c_str());
       - script.execute: refresh_now
 
-  # 6 emplacements de la grille des radios (PNG 112 x 112), chargés l'un après l'autre
+  # 6 slots of the station grid (PNG 112 x 112), loaded one after the other
   - platform: online_image
     id: grid_img_0
     url: "${ha_url}/api/esp32_hamusic_display/img/placeholder.png"
@@ -225,7 +236,7 @@ image:
       - lambda: lv_obj_set_hidden(id(ini_5), false); lv_obj_set_hidden(id(grid_w_5), true);
       - script.execute: grid_load_next
 
-# ---------------------------------------------------------------- les deux documents
+# ---------------------------------------------------------------- the two documents
 text_sensor:
   - platform: homeassistant
     id: ha_now_doc
@@ -243,6 +254,7 @@ text_sensor:
             d.context = r["context"] | "";
             d.title = r["title"] | "";
             d.artist = r["artist"] | "";
+            d.hint = r["hint"] | "";
             d.status = r["status"] | "";
             d.error = r["error"] | "";
             d.live = r["live"] | false;
@@ -269,15 +281,15 @@ text_sensor:
             return true;
           });
           if (!ok || !d.valid) {
-            ESP_LOGW("hamusic", "Document « now » illisible ou de version inconnue : ignoré");
+            ESP_LOGW("hamusic", "Unreadable or unknown-version \"now\" document: ignored");
             return;
           }
           const radio::NowDoc before = radio::now();
           radio::now() = d;
-          // Une station lancée ailleurs (télécommande, HA) : on revient sur l'écran En cours
+          // A station started elsewhere (remote, HA): go back to the Now playing screen
           if (d.loading() && !before.loading())
             lv_tileview_set_tile(id(tiles), id(tile_now), LV_ANIM_ON);
-          // Volume changé ailleurs : bandeau de volume
+          // Volume changed elsewhere: volume banner
           if (before.valid && !d.ad && !std::isnan(d.volume) && !std::isnan(before.volume) &&
               std::fabs(d.volume - before.volume) > 0.004 && id(volume_seen))
             id(show_volume_toast).execute();
@@ -311,7 +323,7 @@ text_sensor:
             return true;
           });
           if (!ok) {
-            ESP_LOGW("hamusic", "Document « presets » illisible ou de version inconnue : ignoré");
+            ESP_LOGW("hamusic", "Unreadable or unknown-version \"presets\" document: ignored");
             return;
           }
           radio::presets() = list;
@@ -321,7 +333,7 @@ text_sensor:
       - script.execute: refresh_grid
 
 interval:
-  # Progression extrapolée (morceaux), état de la connexion, nouvel essai des images
+  # Extrapolated progress (tracks), connection state, image retries
   - interval: 1s
     then:
       - lambda: |-
@@ -344,13 +356,13 @@ interval:
               online_image::OnlineImage *imgs[3] = {id(art_img), id(logo_img), id(badge_img)};
               bool pending = false;
               for (int i = 0; i < 3; i++) {
-                // Échec : passé le délai, on oublie l'URL lancée pour que refresh_now la relance
+                // Failure: once the delay has passed, forget the started URL so that refresh_now restarts it
                 uint32_t &at = id(img_retry)[i];
                 if (at != 0 && (int32_t) (millis() - at) >= 0 && !imgs[i]->is_decoding()) {
                   at = 0;
                   id(img_started)[i].clear();
                 }
-                // Image demandée pendant qu'une autre se téléchargeait
+                // Image requested while another one was downloading
                 const std::string &want = id(img_want)[i];
                 if (!want.empty() && want != id(img_started)[i] && !imgs[i]->is_decoding()) pending = true;
               }
@@ -360,7 +372,7 @@ interval:
 
 # ---------------------------------------------------------------- scripts
 script:
-  # Applique le document « now » à l'écran En cours
+  # Applies the "now" document to the Now playing screen
   - id: refresh_now
     mode: queued
     max_runs: 3
@@ -370,8 +382,8 @@ script:
             if (v) lv_obj_set_hidden(o, false); else lv_obj_set_hidden(o, true);
           };
           online_image::OnlineImage *imgs[3] = {id(art_img), id(logo_img), id(badge_img)};
-          // Une image ne se télécharge qu'une à la fois : une demande faite pendant un téléchargement
-          // est reprise à la fin (refresh_now relancé), ou par l'intervalle de 1 s.
+          // Only one image downloads at a time: a request made during a download
+          // is picked up at the end (refresh_now rerun), or by the 1 s interval.
           auto fetch = [&imgs](int i) {
             const std::string &want = id(img_want)[i];
             if (want.empty() || want == id(img_started)[i] || imgs[i]->is_decoding()) return;
@@ -387,28 +399,32 @@ script:
           const radio::NowDoc &d = radio::now();
           const bool track = d.kind == "track";
 
-          // Textes, déjà rédigés par HA
+          // Texts, already written by HA
           lv_label_set_text(id(lbl_station), d.context.empty() ? "Radio" : d.context.c_str());
-          lv_label_set_text(id(lbl_title), d.title.c_str());
-          lv_label_set_text(id(lbl_artist), d.artist.c_str());
-          show(id(lbl_artist), !d.artist.empty());
+          // Line 2: the title, or the translated placeholder the integration asks for (contract v2 "hint")
+          const std::string line2 = d.hint.empty() ? d.title : i18n::hint(d.hint);
+          const std::string line3 = d.hint.empty() ? d.artist : "";
+          lv_label_set_text(id(lbl_title), line2.c_str());
+          lv_label_set_text(id(lbl_artist), line3.c_str());
+          show(id(lbl_artist), !line3.empty());
 
-          // Ligne d'état ou barre de progression
+          // Status line or progress bar
           const bool show_prog = track && d.status.empty() && !d.loading();
           show(id(prog_box), show_prog);
           show(id(status_row), !show_prog);
           show(id(lbl_pub), d.ad);
           show(id(live_dot), d.live);
           show(id(art_spinner), d.loading());
-          lv_label_set_text(id(lbl_status), d.ad ? "" : d.status.c_str());
-          show(id(lbl_status), !d.ad && !d.status.empty());
+          const std::string status = i18n::status(d.status, d.error);
+          lv_label_set_text(id(lbl_status), d.ad ? "" : status.c_str());
+          show(id(lbl_status), !d.ad && !status.empty());
 
-          // Image : pochette en plein cadre ; sinon logo au-dessus du bandeau ; sinon nom sur le fond
+          // Image: full-frame cover; otherwise logo above the banner; otherwise name on the background
           id(img_want)[0] = radio::url("${ha_url}", d.cover);
           id(img_want)[1] = radio::url("${ha_url}", d.logo);
           id(img_want)[2] = radio::url("${ha_url}", d.badge);
           for (int i = 0; i < 3; i++) fetch(i);
-          // Changement de pochette : l'ancienne reste affichée (double tampon) jusqu'à la nouvelle
+          // Cover change: the old one stays displayed (double buffer) until the new one arrives
           const bool use_art = !d.cover.empty() && (ready(0) || (id(art_shown) && imgs[0]->is_decoding()));
           const bool use_logo = !use_art && ready(1);
           id(art_shown) = use_art;
@@ -421,7 +437,7 @@ script:
           lv_obj_set_style_bg_color(id(tile_now), lv_color_hex(use_art ? 0x000000 : d.bg), 0);
           lv_obj_set_style_bg_opa(id(tile_now), LV_OPA_COVER, 0);
 
-          // Badge de la station : seulement par-dessus une pochette de radio
+          // Station badge: only on top of a radio cover
           const bool badge = use_art && !track;
           show(id(badge_box), badge);
           lv_obj_set_style_bg_color(id(badge_box), lv_color_hex(d.bg), 0);
@@ -434,7 +450,7 @@ script:
           lv_obj_set_x(id(info_col), x);
           lv_obj_set_width(id(info_col), 480 - x - 20);
 
-  # Curseur de volume des réglages
+  # Volume slider of the settings
   - id: refresh_volume
     then:
       - lambda: |-
@@ -446,9 +462,10 @@ script:
           lv_label_set_text(id(lbl_vol_value), (std::to_string(pct) + " %").c_str());
           if (d.can_volume) lv_obj_remove_state(id(vol_slider), LV_STATE_DISABLED);
           else lv_obj_add_state(id(vol_slider), LV_STATE_DISABLED);
-          char hint[64];
-          if (d.ad) std::snprintf(hint, sizeof(hint), "Réglable après la pub");
-          else std::snprintf(hint, sizeof(hint), "De %d à %d %%", (int) lround(d.volume_min * 100), (int) lround(d.volume_max * 100));
+          char hint[96];
+          if (d.ad) std::snprintf(hint, sizeof(hint), "%s", i18n::s().volume_after_ad);
+          else std::snprintf(hint, sizeof(hint), i18n::s().volume_range_fmt,
+                             (int) lround(d.volume_min * 100), (int) lround(d.volume_max * 100));
           lv_label_set_text(id(lbl_vol_hint), hint);
           lv_obj_set_style_text_color(id(lbl_vol_hint), lv_color_hex(d.ad ? 0xF0A020 : 0x8A8A8A), 0);
 
@@ -465,7 +482,7 @@ script:
       - delay: 2s
       - lvgl.widget.hide: vol_toast
 
-  # Grille des radios : noms, fonds, station en cours, puis chargement des logos
+  # Station grid: names, backgrounds, current station, then logo loading
   - id: refresh_grid
     then:
       - lambda: |-
@@ -486,7 +503,7 @@ script:
             lv_label_set_text(inis[i], p.name.c_str());
             lv_obj_set_style_bg_color(tiles[i], lv_color_hex(p.bg), 0);
             lv_obj_set_style_text_color(inis[i], lv_color_hex(p.fg), 0);
-            // Logo à (re)charger : le nom s'affiche en attendant, jamais l'ancien logo d'une autre station
+            // Logo to (re)load: the name is shown meanwhile, never the old logo of another station
             const std::string url = radio::url("${ha_url}", p.tile);
             if (url.empty() || url != id(grid_urls)[i]) {
               lv_obj_set_hidden(imgs[i], true);
@@ -498,7 +515,9 @@ script:
             lv_obj_set_hidden(id(page_nav), false);
             lv_obj_set_hidden(id(lbl_radio_count), true);
           } else {
-            lv_label_set_text(id(lbl_radio_count), (std::to_string(n) + " stations").c_str());
+            char count[48];
+            std::snprintf(count, sizeof(count), i18n::s().stations_fmt, n);
+            lv_label_set_text(id(lbl_radio_count), count);
             lv_obj_set_hidden(id(page_nav), true);
             lv_obj_set_hidden(id(lbl_radio_count), false);
           }
@@ -515,8 +534,8 @@ script:
           for (int i = 0; i < 6; i++) {
             const int idx = id(radio_page) * 6 + i;
             const bool on = idx < (int) list.size() && !radio::now().preset.empty() && list[idx].id == radio::now().preset;
-            // Sélection : liseré turquoise de 4 px, dessiné par-dessus le logo (border_post).
-            // Case à fond très sombre : contour gris de 2 px, sinon elle se confond avec l'écran noir.
+            // Selection: 4 px turquoise border, drawn on top of the logo (border_post).
+            // Tile with a very dark background: 2 px gray outline, otherwise it blends into the black screen.
             const bool dark = idx < (int) list.size() && radio::is_dark(list[idx].bg);
             lv_obj_set_style_border_width(tiles[i], on ? 4 : (dark ? 2 : 0), 0);
             lv_obj_set_style_border_color(tiles[i], lv_color_hex(on ? 0x1DE9B6 : 0x3A3A3A), 0);
@@ -524,7 +543,7 @@ script:
             lv_obj_set_style_text_color(labels[i], lv_color_hex(on ? 0x1DE9B6 : 0xA8A8A8), 0);
           }
 
-  # Télécharge le prochain logo de la grille dont l'URL a changé (un à la fois)
+  # Downloads the next grid logo whose URL changed (one at a time)
   - id: grid_load_next
     mode: queued
     max_runs: 8
@@ -539,19 +558,19 @@ script:
             const std::string url = radio::url("${ha_url}", list[idx].tile);
             if (id(grid_urls)[i] == url) continue;
             id(grid_urls)[i] = url;
-            if (url.empty()) continue;  // pas de logo : la tuile garde le nom (refresh_grid)
+            if (url.empty()) continue;  // no logo: the tile keeps the name (refresh_grid)
             imgs[i]->set_url(url);
             imgs[i]->update();
-            return;  // le suivant part sur on_download_finished / on_error
+            return;  // the next one starts on on_download_finished / on_error
           }
 
-  # ------------------------------------------------------------ actions de l'intégration HA
-  # `display` : nom de l'écran, réservé pour plusieurs écrans (ignoré par l'intégration v1)
+  # ------------------------------------------------------------ HA integration actions
+  # `display`: screen name, reserved for multiple screens (ignored by the v1 integration)
   - id: act_play_toggle
     then:
       - logger.log:
           level: INFO
-          format: "Action : lecture/arrêt (état %s)"
+          format: "Action: play/pause (state %s)"
           args: ['radio::now().state.c_str()']
       - if:
           condition:
@@ -562,15 +581,15 @@ script:
                 data:
                   display: ${name}
 
-  # Précédent (-1) ou suivant (+1) : station si c'est une radio, morceau sinon (décidé par HA)
+  # Previous (-1) or next (+1): station if it is a radio, track otherwise (decided by HA)
   - id: act_step
     parameters:
       dir: int
     then:
       - logger.log:
           level: INFO
-          format: "Action : %s"
-          args: ['dir < 0 ? "précédent" : "suivant"']
+          format: "Action: %s"
+          args: ['dir < 0 ? "previous" : "next"']
       - if:
           condition:
             lambda: 'return dir < 0 ? radio::now().can_previous : radio::now().can_next;'
@@ -590,7 +609,7 @@ script:
           then:
             - logger.log:
                 level: INFO
-                format: "Action : station « %s »"
+                format: "Action: station '%s'"
                 args: ['radio::presets()[idx].id.c_str()']
             - lvgl.tileview.select:
                 id: tiles
@@ -608,7 +627,7 @@ script:
     then:
       - logger.log:
           level: INFO
-          format: "Action : volume %d %%"
+          format: "Action: volume %d %%"
           args: [pct]
       - if:
           condition:
@@ -620,8 +639,8 @@ script:
                   display: ${name}
                   level: !lambda return str_sprintf("%.2f", pct / 100.0f);
 
-  # ------------------------------------------------------------ rétroéclairage
-  # Lecture : luminosité réglée. Arrêt : 20 %, puis extinction après le délai de veille.
+  # ------------------------------------------------------------ backlight
+  # Playing: configured brightness. Stopped: 20 %, then off after the sleep delay.
   - id: wake
     mode: restart
     then:
@@ -646,27 +665,31 @@ script:
                   - light.turn_off: backlight
                   - lvgl.pause:
 
-  # Écran "Wi-Fi perdu" / "Home Assistant injoignable"
+  # "Wi-Fi lost" / "Home Assistant unreachable" screen
   - id: refresh_connection
     then:
       - lambda: |-
           #ifdef USE_WIFI
           const bool wifi_ok = wifi::global_wifi_component->is_connected();
           #else
-          const bool wifi_ok = true;  // simulateur : réseau de la machine hôte
+          const bool wifi_ok = true;  // simulator: host machine network
           #endif
           const bool api_ok = api::global_api_server != nullptr && api::global_api_server->is_connected();
           lv_obj_t *scr = id(offline_screen);
-          // 20 s de grâce au démarrage, le temps que le Wi-Fi et l'API se connectent
+          // 20 s grace period at boot, while Wi-Fi and the API connect
           if ((wifi_ok && api_ok) || millis() < 20000) {
             lv_obj_set_hidden(scr, true);
             return;
           }
-          // Liaison perdue : le prochain document reçu fera foi (HA le renvoie à la reconnexion)
+          // Link lost: the next document received is authoritative (HA resends it on reconnection)
           radio::now().valid = false;
           lv_obj_set_hidden(scr, false);
           lv_label_set_text(id(lbl_offline_icon), wifi_ok ? "\U000F07D0" : "\U000F092E");
-          lv_label_set_text(id(lbl_offline_title), wifi_ok ? "Home Assistant injoignable" : "Wi-Fi perdu");
-          lv_label_set_text(id(lbl_offline_detail), wifi_ok
-              ? "Le Wi-Fi fonctionne mais Home Assistant ne répond pas (${ha_url}). Nouvel essai automatique."
-              : "Reconnexion en cours. Si le réseau a changé, connectez un téléphone au Wi-Fi « SenseCAP Radio » pour en choisir un autre.");
+          lv_label_set_text(id(lbl_offline_title), wifi_ok ? i18n::s().ha_unreachable : i18n::s().wifi_lost);
+          if (wifi_ok) {
+            char detail[256];
+            std::snprintf(detail, sizeof(detail), i18n::s().ha_unreachable_detail_fmt, "${ha_url}");
+            lv_label_set_text(id(lbl_offline_detail), detail);
+          } else {
+            lv_label_set_text(id(lbl_offline_detail), i18n::s().reconnecting_detail);
+          }

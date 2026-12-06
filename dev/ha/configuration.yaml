@@ -1,5 +1,5 @@
-# Home Assistant de développement : un faux lecteur, 7 stations et l'intégration esp32_hamusic_display.
-# Lancement et préparation : dev/run_dev_ha.py (voir dev/README.md). N'a rien à voir avec un vrai HA.
+# Development Home Assistant: a fake player, 7 stations and the esp32_hamusic_display integration.
+# Startup and setup: dev/run_dev_ha.py (see dev/README.md). Unrelated to any real HA.
 
 homeassistant:
   name: HAMusic dev
@@ -58,7 +58,7 @@ input_text:
   fake_content:
     max: 255
 
-# ------------------------------------------------------------------ faux lecteur
+# ------------------------------------------------------------------ fake player
 media_player:
   - platform: universal
     name: Salon

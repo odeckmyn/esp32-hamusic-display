@@ -1,8 +1,8 @@
-"""ESP32 HAMusic Display : prépare dans HA tout ce qu'affiche l'écran musique.
+"""ESP32 HAMusic Display: prepares in HA everything the music display shows.
 
-L'écran ne lit que deux entités (sensor.hamusic_now, sensor.hamusic_presets) et n'appelle
-que les actions de ce domaine. Le choix du lecteur, le nettoyage des métadonnées, les
-sources externes et les images sont faits ici.
+The display only reads two entities (sensor.hamusic_now, sensor.hamusic_presets) and only
+calls this domain's actions. Player selection, metadata cleanup, external sources and
+images are all handled here.
 """
 
 from __future__ import annotations
@@ -36,11 +36,11 @@ type HamusicConfigEntry = ConfigEntry[HamusicEngine]
 def _engine(hass: HomeAssistant) -> HamusicEngine:
     for entry in hass.config_entries.async_loaded_entries(DOMAIN):
         return entry.runtime_data
-    raise ServiceValidationError("ESP32 HAMusic Display n'est pas configuré")
+    raise ServiceValidationError("ESP32 HAMusic Display is not configured")
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Actions appelées par l'écran et vue des images (enregistrées une fois pour le domaine)."""
+    """Actions called by the display and the image view (registered once for the domain)."""
     hass.http.register_view(ImageView())
 
     async def play_pause(call: ServiceCall) -> None:
@@ -58,8 +58,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def set_volume(call: ServiceCall) -> None:
         await _engine(hass).set_volume(call.data["level"])
 
-    # `display` : réservé (plusieurs écrans / pièces), ignoré en v1.
-    # ESPHome envoie toutes les valeurs en texte : on convertit.
+    # `display`: reserved (several displays / rooms), ignored in v1.
+    # ESPHome sends every value as text: convert it.
     base = {vol.Optional("display"): cv.string}
     simple = vol.Schema(base)
     hass.services.async_register(DOMAIN, SERVICE_PLAY_PAUSE, play_pause, schema=simple)

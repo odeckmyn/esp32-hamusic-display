@@ -1,4 +1,4 @@
-"""Suivi du lecteur et commandes : le cœur de l'intégration."""
+"""Player tracking and commands: the core of the integration."""
 
 from __future__ import annotations
 
@@ -42,14 +42,14 @@ from .const import (
 )
 from .images import BADGE, LOGO, TILE, ImageStore
 from .providers import CoverSearch, LiveMeta, fetch_livemeta, parse_station_ids
-from .display import DOC_VERSION, NowPlaying, PlayerSnapshot, Station, build_now, presets_items
+from .display import DOC_VERSION, ERROR_UNREACHABLE, NowPlaying, PlayerSnapshot, Station, build_now, presets_items
 
 _LOGGER = logging.getLogger(__name__)
 
-LAUNCH_FAILED = "Station injoignable"
-META_WATCH = timedelta(seconds=10)  # surveillance de stations.json
-# Nouveau morceau dont la pochette se prépare : on attend jusqu'à 2 s pour publier titre et pochette
-# ensemble, plutôt que d'afficher le logo une fraction de seconde.
+LAUNCH_FAILED = ERROR_UNREACHABLE
+META_WATCH = timedelta(seconds=10)  # stations.json watch
+# New track whose cover is being prepared: wait up to 2 s to publish title and cover together,
+# rather than showing the logo for a split second.
 COVER_HOLD = 2.0
 
 
@@ -71,7 +71,7 @@ def _timestamp(value: Any) -> float | None:
 
 @dataclass
 class _Launch:
-    """Lancement en cours : ce que jouait le lecteur au moment de la demande."""
+    """Launch in progress: what the player was playing when the request was made."""
 
     content_id: str
     title: str
@@ -79,7 +79,7 @@ class _Launch:
 
 
 class HamusicEngine:
-    """Lit le lecteur et la liste des stations, publie les deux documents, exécute les actions."""
+    """Reads the player and the station list, publishes the two documents, runs the actions."""
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.hass = hass
@@ -93,19 +93,19 @@ class HamusicEngine:
         self.volume_max: float = conf.get(CONF_VOLUME_MAX, DEFAULT_VOLUME_MAX)
         self.logos_dir = Path(hass.config.path(conf.get(CONF_LOGOS_DIR) or DEFAULT_LOGOS_DIR))
         self.images = ImageStore(hass, Path(hass.config.path(DOMAIN, "cache")))
-        # Contenu de stations.json : nom -> {"logo": fichier, "bg": …, "placeholder_title": …}
+        # Content of stations.json: name -> {"logo": file, "bg": ..., "placeholder_title": ...}
         self._station_meta: dict[str, dict] = {}
-        # Sources externes
+        # External sources
         self.radio_france = parse_station_ids(conf.get(CONF_RADIO_FRANCE, DEFAULT_RADIO_FRANCE))
         self.covers = CoverSearch(hass)
-        self._live: tuple[str, LiveMeta] | None = None      # (station, métadonnées) de la source dédiée
-        self._live_station = ""                             # station suivie par la source dédiée
+        self._live: tuple[str, LiveMeta] | None = None      # (station, metadata) from the dedicated source
+        self._live_station = ""                             # station followed by the dedicated source
         self._live_cancel: CALLBACK_TYPE | None = None
         self._meta_mtime: float | None = None
 
         self.stations: list[Station] = []
         self.now: NowPlaying = build_now(PlayerSnapshot())
-        # Documents publiés (JSON), et leur révision
+        # Published documents (JSON) and their revision
         self.now_doc = ""
         self.now_rev = 0
         self._now_content = ""
@@ -122,7 +122,7 @@ class HamusicEngine:
         self._listeners: list[Callable[[], None]] = []
         self._unsubs: list[CALLBACK_TYPE] = []
 
-    # ------------------------------------------------------------------ cycle de vie
+    # ------------------------------------------------------------------ lifecycle
     @callback
     def async_start(self) -> None:
         watched = [self.player, self.presets_entity]
@@ -130,8 +130,8 @@ class HamusicEngine:
             watched.append(self.preroll)
         self._unsubs.append(async_track_state_change_event(self.hass, watched, self._on_change))
         self._unsubs.append(async_track_time_interval(self.hass, self._periodic, timedelta(minutes=10)))
-        # La synchro des logos réécrit stations.json quelques secondes après un changement de liste :
-        # on surveille sa date de modification plutôt que de deviner quand elle a fini.
+        # The logo sync rewrites stations.json a few seconds after a list change:
+        # watch its modification time rather than guess when it is done.
         self._unsubs.append(async_track_time_interval(self.hass, self._watch_meta, META_WATCH))
         self._refresh()
         self.hass.async_create_background_task(self._load_station_meta(), f"{DOMAIN} stations")
@@ -152,7 +152,7 @@ class HamusicEngine:
         self._listeners.append(update)
         return lambda: self._listeners.remove(update)
 
-    # ------------------------------------------------------------------ lecture de HA
+    # ------------------------------------------------------------------ reading HA
     def _get(self, entity_id: str | None) -> State | None:
         return self.hass.states.get(entity_id) if entity_id else None
 
@@ -183,14 +183,14 @@ class HamusicEngine:
         return stations
 
     def _station_image(self, source: Path, size: int, bg: str) -> str:
-        """Adresse d'un logo prêt, ou "" (préparation lancée, le document sera republié)."""
+        """URL of a ready logo, or "" (preparation started, the document will be republished)."""
         key = (str(source), size, bg, self._meta_mtime)
         url = self.images.lookup(key)
         if url is None:
             self.images.request(key, lambda: self.images.make_logo(source, size, bg), self._refresh)
         return url or ""
 
-    # ------------------------------------------------------------------ stations.json (synchro actuelle des logos)
+    # ------------------------------------------------------------------ stations.json (current logo sync)
     async def _load_station_meta(self, force: bool = True) -> None:
         path = self.logos_dir / "stations.json"
 
@@ -200,12 +200,12 @@ class HamusicEngine:
             try:
                 mtime = path.stat().st_mtime
                 if not force and mtime == known:
-                    return None  # inchangé : pas besoin de relire
+                    return None  # unchanged: no need to read it again
                 data = json.loads(path.read_text(encoding="utf-8"))
             except OSError:
                 return None, {}
             except ValueError:
-                return None  # fichier en cours d'écriture ou invalide : on garde la version connue
+                return None  # file being written or invalid: keep the known version
             return mtime, {s["name"]: s for s in data.get("stations", []) if isinstance(s, dict) and s.get("name")}
 
         result = await self.hass.async_add_executor_job(_read)
@@ -256,21 +256,21 @@ class HamusicEngine:
         )
 
     def _live_fields(self) -> dict[str, str]:
-        """Métadonnées de la source dédiée, seulement si elles concernent la station en cours."""
+        """Metadata from the dedicated source, only if it concerns the current station."""
         station = self._state(self.presets_entity)
         if self._live is None or self._live[0] != station:
             return {}
         meta = self._live[1]
         return {"extra_title": meta.title, "extra_artist": meta.artist, "extra_cover": meta.cover}
 
-    # ------------------------------------------------------------------ calcul et publication
+    # ------------------------------------------------------------------ computing and publishing
     @callback
     def _on_change(self, event: Event) -> None:
         entity_id = event.data.get("entity_id")
         if entity_id == self.player:
             self._check_launch()
         elif entity_id == self.presets_entity:
-            # Liste modifiée : la synchro des logos va réécrire stations.json, on le relira
+            # List changed: the logo sync will rewrite stations.json, read it again
             self.hass.async_create_background_task(self._load_station_meta(), f"{DOMAIN} stations")
         self._refresh()
 
@@ -287,7 +287,7 @@ class HamusicEngine:
 
         self._follow_live()
         self.now = build_now(self.snapshot())
-        # Pas de pochette fournie : recherche par artiste et titre (iTunes, puis Deezer)
+        # No cover provided: search by artist and title (iTunes, then Deezer)
         if not self.now.cover and self._cover_allowed():
             artist, title = self.now.artist, self.now.title
             found = self.covers.lookup(artist, title)
@@ -298,7 +298,7 @@ class HamusicEngine:
         cover_pending = (
             not self.now.cover and self._cover_allowed() and self.covers.pending(self.now.artist, self.now.title)
         )
-        # Pochette : publiée seulement quand elle est prête ; le logo reste affiché en attendant
+        # Cover: published only once it is ready; the logo stays on screen meanwhile
         if self.now.cover:
             source = self.now.cover
             key = ("cover", source)
@@ -325,10 +325,10 @@ class HamusicEngine:
         return (self.now.state, self.now.context, self.now.title, self.now.artist)
 
     def _hold_for_cover(self, cover_pending: bool) -> bool:
-        """Vrai tant qu'il vaut mieux garder le document publié : nouveau morceau, pochette imminente."""
+        """True while it is better to keep the published document: new track, cover about to be ready."""
         track = self._track()
         if (
-            not self.now_doc  # premier document : publié tout de suite
+            not self.now_doc  # first document: published right away
             or self.now.state != "playing"
             or not cover_pending
             or track == self._published_track
@@ -349,14 +349,14 @@ class HamusicEngine:
         self._refresh()
 
     def _cover_allowed(self) -> bool:
-        """Morceau identifié qui joue, hors pub : une recherche de pochette a du sens."""
+        """An identified track is playing, not an ad: a cover search makes sense."""
         now = self.now
         return now.state in ("playing", "buffering") and not now.ad and bool(now.artist) and bool(now.title)
 
-    # ------------------------------------------------------------------ source dédiée (Radio France)
+    # ------------------------------------------------------------------ dedicated source (Radio France)
     @callback
     def _follow_live(self) -> None:
-        """Suit la station en cours si elle a une source dédiée et que le lecteur joue."""
+        """Follows the current station if it has a dedicated source and the player is playing."""
         station = self._state(self.presets_entity)
         active = self._state(self.player) in ("playing", "buffering") or self._launch is not None
         station_id = self.radio_france.get(Station(station).id) if station and active else None
@@ -379,15 +379,15 @@ class HamusicEngine:
         delay = 60.0
         try:
             meta = await fetch_livemeta(self.hass, station_id)
-        except Exception as err:  # noqa: BLE001 - réseau ou réponse inattendue : on réessaiera
-            _LOGGER.debug("livemeta %s : %s", station_id, err)
+        except Exception as err:  # noqa: BLE001 - network or unexpected response: retry later
+            _LOGGER.debug("livemeta %s: %s", station_id, err)
             meta = None
         else:
             if meta is not None and meta.end:
-                # Redemander juste après la fin prévue du morceau
+                # Ask again right after the expected end of the track
                 delay = min(90.0, max(10.0, meta.end - time.time() + 3))
         if self._live_station != station:
-            return  # réponse en retard : la station a changé entre-temps
+            return  # late response: the station changed in the meantime
         if meta is not None:
             self._live = (station, meta)
         elif self._live and self._live[0] == station:
@@ -399,7 +399,7 @@ class HamusicEngine:
         self._live_cancel = async_call_later(self.hass, delay, _again)
         self._refresh()
 
-    # ------------------------------------------------------------------ lancement d'une station
+    # ------------------------------------------------------------------ starting a station
     @callback
     def _start_launch(self) -> None:
         self._end_launch()
@@ -420,7 +420,7 @@ class HamusicEngine:
 
     @callback
     def _check_launch(self) -> None:
-        """Le lancement est confirmé quand le lecteur joue un nouveau contenu."""
+        """The launch is confirmed when the player plays new content."""
         launch = self._launch
         if launch is None or self._state(self.player) != "playing":
             return
@@ -435,7 +435,7 @@ class HamusicEngine:
         self._launch = None
         if self._state(self.player) != "playing":
             self._error = LAUNCH_FAILED
-            _LOGGER.warning("Lancement de « %s » sans réponse après %.0f s", self._state(self.presets_entity),
+            _LOGGER.warning("Launching \"%s\": no response after %.0f s", self._state(self.presets_entity),
                             LOADING_TIMEOUT)
         self._refresh()
 
@@ -478,7 +478,7 @@ class HamusicEngine:
     async def play_preset(self, preset_id: str) -> None:
         station = next((s for s in self.stations if s.id == preset_id), None)
         if station is None:
-            _LOGGER.warning("Station « %s » inconnue", preset_id)
+            _LOGGER.warning("Unknown station \"%s\"", preset_id)
             return
         domain = self.presets_entity.split(".", 1)[0]
         await self._call(domain, "select_option", {ATTR_ENTITY_ID: self.presets_entity, "option": station.name})

@@ -1,4 +1,4 @@
-"""Les deux entités du contrat d'affichage. Chacune porte un seul attribut `doc` (JSON)."""
+"""The two entities of the display contract. Each carries a single `doc` attribute (JSON)."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
 class _Base(SensorEntity):
     _attr_should_poll = False
     _attr_has_entity_name = False
-    # Documents techniques, refaits à chaque changement : inutile de les garder dans l'historique
+    # Technical documents, rebuilt on every change: no point keeping them in the history
     _unrecorded_attributes = frozenset({"doc"})
     _key = ""
 
@@ -33,7 +33,7 @@ class _Base(SensorEntity):
 
 
 class NowSensor(_Base):
-    """sensor.hamusic_now : ce qui joue, prêt à afficher."""
+    """sensor.hamusic_now: what is playing, ready to display."""
 
     _key = "now"
     _attr_name = "HAMusic now"
@@ -49,7 +49,7 @@ class NowSensor(_Base):
 
 
 class PresetsSensor(_Base):
-    """sensor.hamusic_presets : la grille des stations. L'état est la révision du document."""
+    """sensor.hamusic_presets: the station grid. The state is the document revision."""
 
     _key = "presets"
     _attr_name = "HAMusic presets"

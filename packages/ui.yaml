@@ -1,5 +1,5 @@
-# Interface LVGL : 3 écrans en tileview (En cours, Radios, Réglages), variante F des maquettes.
-# Maquettes : mockups/index.html
+# LVGL interface: 3 screens in a tileview (Now playing, Radios, Settings), variant F of the mockups.
+# Mockups: mockups/index.html
 
 font:
   - id: f14
@@ -27,12 +27,12 @@ font:
     size: 27
     bpp: 4
     glyphsets: [GF_Latin_Core]
-  - id: f44b                      # nom ou initiales des stations sans logo
+  - id: f44b                      # name or initials of stations without a logo
     file: "gfonts://Inter@700"
     size: 44
     bpp: 4
     glyphsets: [GF_Latin_Core]
-  # Icônes Material Design (https://pictogrammers.com/library/mdi/)
+  # Material Design icons (https://pictogrammers.com/library/mdi/)
   - id: icons24
     file:
       type: web
@@ -51,6 +51,7 @@ font:
       "\U000F0922", # wifi-strength-2
       "\U000F0925", # wifi-strength-3
       "\U000F0928", # wifi-strength-4
+      "\U000F05CA", # translate
       ]
   - id: icons56
     file:
@@ -90,7 +91,7 @@ lvgl:
 
   top_layer:
     widgets:
-      # Points de navigation entre écrans
+      # Navigation dots between screens
       - obj:
           id: dots
           styles: plain
@@ -108,7 +109,7 @@ lvgl:
             - obj: {id: dot_1, width: 9, height: 9, radius: 5, border_width: 0, bg_color: 0xFFFFFF, bg_opa: 35%}
             - obj: {id: dot_2, width: 9, height: 9, radius: 5, border_width: 0, bg_color: 0xFFFFFF, bg_opa: 35%}
 
-      # Bandeau de volume (roulette BILRESA), visible depuis n'importe quel écran
+      # Volume banner (BILRESA scroll wheel), visible from any screen
       - obj:
           id: vol_toast
           hidden: true
@@ -151,10 +152,10 @@ lvgl:
                   bg_color: 0x1DE9B6
                   radius: 4
             - label: {text: "2 %", text_font: f14, text_color: 0x8A8A8A, x: 0, y: 58}
-            - label: {text: "Salon · 2 HomePod", text_font: f14, text_color: 0x8A8A8A, align: TOP_MID, y: 58}
+            - label: {text: "${speakers_label}", text_font: f14, text_color: 0x8A8A8A, align: TOP_MID, y: 58}
             - label: {text: "70 %", text_font: f14, text_color: 0x8A8A8A, align: TOP_RIGHT, y: 58}
 
-      # Écran "Wi-Fi perdu" / "Home Assistant injoignable", par-dessus tout
+      # "Wi-Fi lost" / "Home Assistant unreachable" screen, on top of everything
       - obj:
           id: offline_screen
           hidden: true
@@ -177,7 +178,7 @@ lvgl:
                 y: 120
             - label:
                 id: lbl_offline_title
-                text: "Wi-Fi perdu"
+                text: ""
                 text_font: f27b
                 text_color: 0xFFFFFF
                 align: TOP_MID
@@ -227,7 +228,7 @@ lvgl:
                   lv_obj_set_style_bg_opa(id(dot_1), t == id(tile_radios) ? LV_OPA_COVER : LV_OPA_40, 0);
                   lv_obj_set_style_bg_opa(id(dot_2), t == id(tile_settings) ? LV_OPA_COVER : LV_OPA_40, 0);
             tiles:
-              # ================================================= Écran 1 : En cours
+              # ================================================= Screen 1: Now playing
               - id: tile_now
                 row: 0
                 column: 0
@@ -238,14 +239,14 @@ lvgl:
                       hidden: true
                       src: blank_img
                       align: CENTER
-                  # Logo de la station (sans pochette), centré au-dessus du bandeau
+                  # Station logo (no cover), centered above the banner
                   - image:
                       id: logo_widget
                       hidden: true
                       src: blank_img
                       align: CENTER
                       y: -75
-                  # Repli quand la station n'a pas de logo : son nom sur sa couleur
+                  # Fallback when the station has no logo: its name on its color
                   - obj:
                       id: art_fallback
                       hidden: true
@@ -270,9 +271,9 @@ lvgl:
                             width: 420
                             align: CENTER
                             y: -70
-                  # Zone de toucher au-dessus de l'image : tap = relance à l'arrêt, sinon commandes ;
-                  # glisser vers le haut = station suivante, vers le bas = précédente.
-                  # Un glissement finit aussi par un clic au relâchement : on l'ignore alors.
+                  # Touch area above the image: tap = restart when stopped, otherwise controls;
+                  # swipe up = next station, swipe down = previous.
+                  # A swipe also ends with a click on release: it is ignored then.
                   - obj:
                       x: 0
                       y: 0
@@ -307,7 +308,7 @@ lvgl:
                       indicator:
                         arc_color: 0xFFFFFF
                         arc_width: 6
-                  # Bandeau bas
+                  # Bottom banner
                   - obj:
                       x: 0
                       y: 330
@@ -319,7 +320,7 @@ lvgl:
                       bg_opa: 74%
                       clickable: false
                       scrollable: false
-                  # Badge station
+                  # Station badge
                   - obj:
                       id: badge_box
                       hidden: true
@@ -348,7 +349,7 @@ lvgl:
                             text_font: f44b
                             text_color: 0xFFFFFF
                             align: CENTER
-                  # Textes
+                  # Texts
                   - obj:
                       id: info_col
                       styles: plain
@@ -370,7 +371,7 @@ lvgl:
                             text_color: 0xFFFFFF
                             width: 100%
                             long_mode: DOT
-                            height: 34   # une seule ligne, « … » au-delà
+                            height: 34   # single line, "…" beyond
                         - label:
                             id: lbl_title
                             text: ""
@@ -378,7 +379,7 @@ lvgl:
                             text_color: 0xFFFFFF
                             width: 100%
                             long_mode: DOT
-                            height: 25   # une seule ligne, « … » au-delà
+                            height: 25   # single line, "…" beyond
                         - label:
                             id: lbl_artist
                             text: ""
@@ -386,7 +387,7 @@ lvgl:
                             styles: dim_text
                             width: 100%
                             long_mode: DOT
-                            height: 22   # une seule ligne, « … » au-delà
+                            height: 22   # single line, "…" beyond
                         - obj:
                             id: status_row
                             styles: plain
@@ -409,7 +410,7 @@ lvgl:
                               - label:
                                   id: lbl_pub
                                   hidden: true
-                                  text: "Publicité"
+                                  text: ""
                                   text_font: f14
                                   text_color: 0x1A1100
                                   bg_color: 0xF0A020
@@ -421,7 +422,7 @@ lvgl:
                                   pad_bottom: 3
                               - label:
                                   id: lbl_status
-                                  text: "En direct"
+                                  text: ""
                                   text_font: f14
                                   styles: dim_text
                         - obj:
@@ -446,7 +447,7 @@ lvgl:
                                     radius: 3
                               - label: {id: lbl_time_pos, text: "0:00", text_font: f14, text_color: 0x8A8A8A, x: 0, y: 14}
                               - label: {id: lbl_time_dur, text: "0:00", text_font: f14, text_color: 0x8A8A8A, align: TOP_RIGHT, y: 14}
-                  # Commandes au tap
+                  # Controls on tap
                   - obj:
                       id: controls
                       hidden: true
@@ -527,13 +528,13 @@ lvgl:
                             widgets:
                               - label: {text: "\U000F04AD", text_font: icons56, text_color: 0xFFFFFF, align: CENTER}
 
-              # ================================================= Écran 2 : Radios
+              # ================================================= Screen 2: Radios
               - id: tile_radios
                 row: 0
                 column: 1
                 dir: HOR
                 widgets:
-                  - label: {text: "Radios", text_font: f27b, text_color: 0xFFFFFF, x: 22, y: 20}
+                  - label: {id: lbl_radios_title, text: "", text_font: f27b, text_color: 0xFFFFFF, x: 22, y: 20}
                   - label: {id: lbl_radio_count, text: "", text_font: f17, styles: dim_text, align: TOP_RIGHT, x: -22, y: 28}
                   - obj:
                       id: page_nav
@@ -578,7 +579,7 @@ lvgl:
                               - script.execute: refresh_grid
                             widgets:
                               - label: {text: "\U000F0140", text_font: icons24, text_color: 0xFFFFFF, align: CENTER}
-                  # 6 cases : 3 colonnes x 2 lignes, 136 x 140, écart 16 et 16
+                  # 6 tiles: 3 columns x 2 rows, 136 x 140, gap 16 and 16
                   - obj:
                       id: cell_0
                       styles: plain
@@ -599,9 +600,9 @@ lvgl:
                             width: 136
                             height: 112
                             radius: 14
-                            border_width: 0          # 4 si sélectionnée, 2 (gris) si fond très sombre ; à l'intérieur de la case
+                            border_width: 0          # 4 if selected, 2 (gray) if very dark background; inside the tile
                             border_color: 0x1DE9B6
-                            border_post: true        # bordure dessinée après le logo, donc visible par-dessus
+                            border_post: true        # border drawn after the logo, so visible on top of it
                             bg_color: 0x333333
                             bg_opa: COVER
                             pad_all: 0
@@ -633,9 +634,9 @@ lvgl:
                             width: 136
                             height: 112
                             radius: 14
-                            border_width: 0          # 4 si sélectionnée, 2 (gris) si fond très sombre ; à l'intérieur de la case
+                            border_width: 0          # 4 if selected, 2 (gray) if very dark background; inside the tile
                             border_color: 0x1DE9B6
-                            border_post: true        # bordure dessinée après le logo, donc visible par-dessus
+                            border_post: true        # border drawn after the logo, so visible on top of it
                             bg_color: 0x333333
                             bg_opa: COVER
                             pad_all: 0
@@ -667,9 +668,9 @@ lvgl:
                             width: 136
                             height: 112
                             radius: 14
-                            border_width: 0          # 4 si sélectionnée, 2 (gris) si fond très sombre ; à l'intérieur de la case
+                            border_width: 0          # 4 if selected, 2 (gray) if very dark background; inside the tile
                             border_color: 0x1DE9B6
-                            border_post: true        # bordure dessinée après le logo, donc visible par-dessus
+                            border_post: true        # border drawn after the logo, so visible on top of it
                             bg_color: 0x333333
                             bg_opa: COVER
                             pad_all: 0
@@ -701,9 +702,9 @@ lvgl:
                             width: 136
                             height: 112
                             radius: 14
-                            border_width: 0          # 4 si sélectionnée, 2 (gris) si fond très sombre ; à l'intérieur de la case
+                            border_width: 0          # 4 if selected, 2 (gray) if very dark background; inside the tile
                             border_color: 0x1DE9B6
-                            border_post: true        # bordure dessinée après le logo, donc visible par-dessus
+                            border_post: true        # border drawn after the logo, so visible on top of it
                             bg_color: 0x333333
                             bg_opa: COVER
                             pad_all: 0
@@ -735,9 +736,9 @@ lvgl:
                             width: 136
                             height: 112
                             radius: 14
-                            border_width: 0          # 4 si sélectionnée, 2 (gris) si fond très sombre ; à l'intérieur de la case
+                            border_width: 0          # 4 if selected, 2 (gray) if very dark background; inside the tile
                             border_color: 0x1DE9B6
-                            border_post: true        # bordure dessinée après le logo, donc visible par-dessus
+                            border_post: true        # border drawn after the logo, so visible on top of it
                             bg_color: 0x333333
                             bg_opa: COVER
                             pad_all: 0
@@ -769,9 +770,9 @@ lvgl:
                             width: 136
                             height: 112
                             radius: 14
-                            border_width: 0          # 4 si sélectionnée, 2 (gris) si fond très sombre ; à l'intérieur de la case
+                            border_width: 0          # 4 if selected, 2 (gray) if very dark background; inside the tile
                             border_color: 0x1DE9B6
-                            border_post: true        # bordure dessinée après le logo, donc visible par-dessus
+                            border_post: true        # border drawn after the logo, so visible on top of it
                             bg_color: 0x333333
                             bg_opa: COVER
                             pad_all: 0
@@ -784,21 +785,21 @@ lvgl:
                               - label: {id: eq_5, hidden: true, text: "\U000F0EA2", text_font: icons24, text_color: 0x000000, bg_color: 0x1DE9B6, bg_opa: COVER, radius: 16, pad_all: 4, align: BOTTOM_RIGHT, x: -6, y: -6}
                         - label: {id: nm_5, text: "", text_font: f17, styles: dim_text, x: 0, y: 118, width: 136, text_align: CENTER, long_mode: DOT}
 
-              # ================================================= Écran 3 : Réglages
+              # ================================================= Screen 3: Settings
               - id: tile_settings
                 row: 0
                 column: 2
                 dir: HOR
                 widgets:
-                  - label: {text: "Réglages", text_font: f27b, text_color: 0xFFFFFF, x: 28, y: 22}
+                  - label: {id: lbl_settings_title, text: "", text_font: f27b, text_color: 0xFFFFFF, x: 28, y: 22}
                   # Volume
-                  - label: {text: "\U000F057E", text_font: icons24, text_color: 0xFFFFFF, x: 28, y: 76}
-                  - label: {text: "Volume", text_font: f19, text_color: 0xFFFFFF, x: 62, y: 78}
-                  - label: {id: lbl_vol_value, text: "– %", text_font: f19, text_color: 0xFFFFFF, align: TOP_RIGHT, x: -28, y: 78}
+                  - label: {text: "\U000F057E", text_font: icons24, text_color: 0xFFFFFF, x: 28, y: 68}
+                  - label: {id: lbl_volume_title, text: "", text_font: f19, text_color: 0xFFFFFF, x: 62, y: 70}
+                  - label: {id: lbl_vol_value, text: "– %", text_font: f19, text_color: 0xFFFFFF, align: TOP_RIGHT, x: -28, y: 70}
                   - slider:
                       id: vol_slider
                       x: 40
-                      y: 116
+                      y: 106
                       width: 400
                       height: 10
                       min_value: 2
@@ -819,15 +820,15 @@ lvgl:
                         - script.execute:
                             id: act_volume
                             pct: !lambda return (int) x;
-                  - label: {id: lbl_vol_hint, text: "", text_font: f14, text_color: 0x8A8A8A, x: 28, y: 138}
-                  # Luminosité
-                  - label: {text: "\U000F00DF", text_font: icons24, text_color: 0xFFFFFF, x: 28, y: 180}
-                  - label: {text: "Luminosité", text_font: f19, text_color: 0xFFFFFF, x: 62, y: 182}
-                  - label: {id: lbl_bright_value, text: "100 %", text_font: f19, text_color: 0xFFFFFF, align: TOP_RIGHT, x: -28, y: 182}
+                  - label: {id: lbl_vol_hint, text: "", text_font: f14, text_color: 0x8A8A8A, x: 28, y: 126}
+                  # Brightness
+                  - label: {text: "\U000F00DF", text_font: icons24, text_color: 0xFFFFFF, x: 28, y: 158}
+                  - label: {id: lbl_brightness_title, text: "", text_font: f19, text_color: 0xFFFFFF, x: 62, y: 160}
+                  - label: {id: lbl_bright_value, text: "100 %", text_font: f19, text_color: 0xFFFFFF, align: TOP_RIGHT, x: -28, y: 160}
                   - slider:
                       id: bright_slider
                       x: 40
-                      y: 220
+                      y: 196
                       width: 400
                       height: 10
                       min_value: 10
@@ -847,12 +848,12 @@ lvgl:
                       on_release:
                         - lambda: id(brightness_pct) = (int) x;
                         - script.execute: wake
-                  # Veille à l'arrêt
-                  - label: {text: "\U000F04B2", text_font: icons24, text_color: 0xFFFFFF, x: 28, y: 262}
-                  - label: {text: "Veille à l'arrêt", text_font: f19, text_color: 0xFFFFFF, x: 62, y: 264}
+                  # Sleep when stopped
+                  - label: {text: "\U000F04B2", text_font: icons24, text_color: 0xFFFFFF, x: 28, y: 226}
+                  - label: {id: lbl_sleep_title, text: "", text_font: f19, text_color: 0xFFFFFF, x: 62, y: 228}
                   - obj:
                       x: 28
-                      y: 298
+                      y: 260
                       width: 424
                       height: 46
                       radius: 10
@@ -944,18 +945,79 @@ lvgl:
                             widgets:
                               - label:
                                   id: sleep_lbl_3
-                                  text: "Jamais"
+                                  text: ""
                                   text_font: f17
                                   align: CENTER
-                  # Pied
+                  # Language: native names, never translated
+                  - label: {text: "\U000F05CA", text_font: icons24, text_color: 0xFFFFFF, x: 28, y: 326}
+                  - label: {id: lbl_language_title, text: "", text_font: f19, text_color: 0xFFFFFF, x: 62, y: 328}
+                  - obj:
+                      align: TOP_RIGHT
+                      x: -28
+                      y: 318
+                      width: 216
+                      height: 46
+                      radius: 10
+                      border_width: 0
+                      bg_color: 0xFFFFFF
+                      bg_opa: 10%
+                      pad_all: 5
+                      scrollable: false
+                      layout:
+                        pad_column: 4
+                        type: FLEX
+                        flex_flow: ROW
+                        flex_align_cross: CENTER
+                      widgets:
+                        - button:
+                            id: lang_btn_0
+                            width: 101
+                            height: 36
+                            radius: 7
+                            bg_opa: TRANSP
+                            shadow_width: 0
+                            checked:
+                              bg_color: 0xFFFFFF
+                              bg_opa: COVER
+                            on_click:
+                              - lambda: id(ui_language) = i18n::EN;
+                              - script.execute: apply_language
+                              - script.execute: wake
+                            widgets:
+                              - label:
+                                  id: lang_lbl_0
+                                  text: "English"
+                                  text_font: f17
+                                  align: CENTER
+                        - button:
+                            id: lang_btn_1
+                            width: 101
+                            height: 36
+                            radius: 7
+                            bg_opa: TRANSP
+                            shadow_width: 0
+                            checked:
+                              bg_color: 0xFFFFFF
+                              bg_opa: COVER
+                            on_click:
+                              - lambda: id(ui_language) = i18n::FR;
+                              - script.execute: apply_language
+                              - script.execute: wake
+                            widgets:
+                              - label:
+                                  id: lang_lbl_1
+                                  text: "Français"
+                                  text_font: f17
+                                  align: CENTER
+                  # Footer
                   - obj: {x: 28, y: 380, width: 424, height: 1, border_width: 0, radius: 0, bg_color: 0xFFFFFF, bg_opa: 12%}
                   - label: {text: "${ha_url}", text_font: f17, text_color: 0x8A8A8A, x: 28, y: 396}
                   - label: {id: lbl_info_ip, text: "", text_font: f17, text_color: 0x8A8A8A, align: TOP_RIGHT, x: -62, y: 396}
                   - label: {id: lbl_info_wifi, text: "\U000F091F", text_font: icons24, text_color: 0xFFFFFF, align: TOP_RIGHT, x: -28, y: 393}
 
 script:
-  # Tap sur l'image : à l'arrêt, relance la station (comme annoncé par « tap pour relancer »),
-  # sinon affiche les commandes.
+  # Tap on the image: when stopped, restarts the station (as announced by "tap to restart"),
+  # otherwise shows the controls.
   - id: tap_art
     then:
       - if:
@@ -974,6 +1036,32 @@ script:
       - lvgl.widget.show: controls
       - delay: 4s
       - lvgl.widget.hide: controls
+
+  # Sets every fixed text in the current language, then redraws what depends on it.
+  - id: apply_language
+    then:
+      - lambda: |-
+          i18n::current() = id(ui_language);
+          const i18n::Strings &t = i18n::s();
+          lv_label_set_text(id(lbl_radios_title), t.radios);
+          lv_label_set_text(id(lbl_settings_title), t.settings);
+          lv_label_set_text(id(lbl_volume_title), t.volume);
+          lv_label_set_text(id(lbl_brightness_title), t.brightness);
+          lv_label_set_text(id(lbl_sleep_title), t.sleep_when_stopped);
+          lv_label_set_text(id(sleep_lbl_3), t.never);
+          lv_label_set_text(id(lbl_language_title), t.language);
+          lv_label_set_text(id(lbl_pub), t.status_ad);
+          lv_obj_t *btns[2] = {id(lang_btn_0), id(lang_btn_1)};
+          lv_obj_t *lbls[2] = {id(lang_lbl_0), id(lang_lbl_1)};
+          for (int i = 0; i < 2; i++) {
+            const bool on = id(ui_language) == i;
+            if (on) lv_obj_add_state(btns[i], LV_STATE_CHECKED); else lv_obj_remove_state(btns[i], LV_STATE_CHECKED);
+            lv_obj_set_style_text_color(lbls[i], lv_color_hex(on ? 0x000000 : 0xA8A8A8), 0);
+          }
+      - script.execute: refresh_now
+      - script.execute: refresh_volume
+      - script.execute: refresh_grid
+      - script.execute: refresh_connection
 
   - id: refresh_sleep_buttons
     then:

@@ -1,12 +1,12 @@
-"""Lance un Home Assistant de développement, prêt pour le simulateur (rien à faire à la main).
+"""Starts a development Home Assistant, ready for the simulator (nothing to do by hand).
 
-- Configuration : dev/ha/configuration.yaml (faux lecteur, 7 stations), lancée dans dev/ha.
-- L'intégration du dépôt y est liée (custom_components), les logos de référence copiés.
-- Au premier lancement : création d'un compte local, puis des entrées « ESP32 HAMusic Display » et
-  « ESPHome » (simulateur sur 127.0.0.1:6053, actions HA autorisées).
+- Configuration: dev/ha/configuration.yaml (fake player, 7 stations), run in dev/ha.
+- The repository's integration is linked into it (custom_components), reference logos are copied.
+- On first start: creates a local account, then the "ESP32 HAMusic Display" and "ESPHome"
+  entries (simulator on 127.0.0.1:6053, HA actions allowed).
 
-Usage : .venv-ha/bin/python dev/run_dev_ha.py   (Ctrl-C pour arrêter)
-Interface : http://127.0.0.1:8123 (compte « dev », mot de passe dans dev/ha/.dev_credentials).
+Usage: .venv-ha/bin/python dev/run_dev_ha.py   (Ctrl-C to stop)
+UI: http://127.0.0.1:8123 (account "dev", password in dev/ha/.dev_credentials).
 """
 
 from __future__ import annotations
@@ -73,15 +73,15 @@ def request(method: str, path: str, data: dict | None = None, token: str | None 
 def wait_ready(proc: subprocess.Popen) -> None:
     for _ in range(300):
         if proc.poll() is not None:
-            sys.exit("Home Assistant s'est arrêté au démarrage (voir dev/ha/home-assistant.log)")
+            sys.exit("Home Assistant stopped during startup (see dev/ha/home-assistant.log)")
         try:
             urllib.request.urlopen(BASE + "/manifest.json", timeout=2)
             return
         except urllib.error.HTTPError:
-            return  # le serveur répond
+            return  # the server is answering
         except OSError:
             time.sleep(1)
-    sys.exit("Home Assistant ne répond pas après 5 min")
+    sys.exit("Home Assistant not responding after 5 min")
 
 
 def token_from_code(code: str) -> dict:
@@ -90,7 +90,7 @@ def token_from_code(code: str) -> dict:
 
 
 def login() -> str:
-    """Jeton d'accès : crée le compte au premier lancement, sinon se connecte avec le mot de passe."""
+    """Access token: creates the account on first start, otherwise logs in with the password."""
     if not CREDENTIALS.exists():
         password = secrets.token_urlsafe(16)
         result = request("POST", "/api/onboarding/users", {
@@ -138,18 +138,18 @@ def setup_entries(token: str) -> None:
     domains = {e["domain"]: e for e in entries(token)}
     if "esp32_hamusic_display" not in domains:
         result = run_flow(token, "esp32_hamusic_display", [HAMUSIC])
-        print("Intégration ESP32 HAMusic Display :", result.get("type"), result.get("errors") or "")
+        print("ESP32 HAMusic Display integration:", result.get("type"), result.get("errors") or "")
     if "esphome" not in domains:
         result = run_flow(token, "esphome", [{"host": "127.0.0.1", "port": 6053}])
-        print("ESPHome (simulateur) :", result.get("type"), result.get("reason") or result.get("errors") or "")
+        print("ESPHome (simulator):", result.get("type"), result.get("reason") or result.get("errors") or "")
         if result.get("type") == "create_entry":
             entry_id = result["result"]["entry_id"]
             flow = request("POST", "/api/config/config_entries/options/flow", {"handler": entry_id}, token=token)
             request("POST", f"/api/config/config_entries/options/flow/{flow['flow_id']}",
                     {"allow_service_calls": True}, token=token)
-            print("ESPHome : actions HA autorisées pour le simulateur")
+            print("ESPHome: HA actions allowed for the simulator")
     elif "esphome" in domains:
-        print("ESPHome déjà configuré")
+        print("ESPHome already configured")
 
 
 def main() -> None:
@@ -159,7 +159,7 @@ def main() -> None:
         wait_ready(proc)
         token = login()
         setup_entries(token)
-        print(f"\nHA de développement prêt : {BASE}  (Ctrl-C pour arrêter)")
+        print(f"\nDevelopment HA ready: {BASE}  (Ctrl-C to stop)")
         proc.wait()
     except KeyboardInterrupt:
         pass

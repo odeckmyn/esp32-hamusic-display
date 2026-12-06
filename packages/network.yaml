@@ -1,5 +1,5 @@
-# Réseau : Wi-Fi depuis secrets.yaml, point d'accès de secours + portail captif,
-# configuration USB (Improv) au premier flash, API Home Assistant chiffrée, OTA.
+# Network: Wi-Fi from secrets.yaml, fallback access point + captive portal,
+# USB setup (Improv) on first flash, encrypted Home Assistant API, OTA.
 
 wifi:
   ssid: !secret wifi_ssid
@@ -20,7 +20,7 @@ ota:
   - platform: esphome
     password: !secret ota_password
 
-# Infos affichées dans les réglages
+# Info shown in the settings
 text_sensor:
   - platform: wifi_info
     ip_address:
