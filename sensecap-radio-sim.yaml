@@ -69,3 +69,9 @@ light:
 packages:
   ha: !include packages/ha.yaml
   ui: !include packages/ui.yaml
+
+# The SDL window takes little-endian RGB565 in one block per flush; in big endian
+# (the LVGL default) it falls back to drawing pixel by pixel and the UI crawls.
+lvgl:
+  byte_order: little_endian
+  buffer_size: 100%
