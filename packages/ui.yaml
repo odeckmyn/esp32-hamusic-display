@@ -335,35 +335,6 @@ lvgl:
                       bg_opa: 74%
                       clickable: false
                       scrollable: false
-                  # Station badge
-                  - obj:
-                      id: badge_box
-                      hidden: true
-                      x: 18
-                      y: 320
-                      width: 142
-                      height: 142
-                      radius: 18
-                      border_width: 3
-                      border_color: 0xFFFFFF
-                      bg_color: 0x333333
-                      bg_opa: COVER
-                      pad_all: 0
-                      clip_corner: true
-                      clickable: false
-                      scrollable: false
-                      widgets:
-                        - image:
-                            id: badge_widget
-                            src: blank_img
-                            align: CENTER
-                        - label:
-                            id: lbl_badge_ini
-                            hidden: true
-                            text: ""
-                            text_font: f44b
-                            text_color: 0xFFFFFF
-                            align: CENTER
                   # Texts
                   - obj:
                       id: info_col
@@ -545,6 +516,35 @@ lvgl:
                             widgets:
                               - label: {text: "\U000F04AD", text_font: icons56, text_color: 0xFFFFFF, align: CENTER}
 
+                  # Station badge: drawn above the controls layer, which ends at y=330
+                  - obj:
+                      id: badge_box
+                      hidden: true
+                      x: 18
+                      y: 320
+                      width: 142
+                      height: 142
+                      radius: 18
+                      border_width: 3
+                      border_color: 0xFFFFFF
+                      bg_color: 0x333333
+                      bg_opa: COVER
+                      pad_all: 0
+                      clip_corner: true
+                      clickable: false
+                      scrollable: false
+                      widgets:
+                        - image:
+                            id: badge_widget
+                            src: blank_img
+                            align: CENTER
+                        - label:
+                            id: lbl_badge_ini
+                            hidden: true
+                            text: ""
+                            text_font: f44b
+                            text_color: 0xFFFFFF
+                            align: CENTER
               # ================================================= Screen 2: Radios
               - id: tile_radios
                 row: 1
