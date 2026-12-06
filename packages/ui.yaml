@@ -276,18 +276,13 @@ lvgl:
                   - obj:
                       id: st_dots
                       hidden: true
-                      align: TOP_MID
-                      y: 296
+                      align: BOTTOM_MID
+                      y: -8
                       width: SIZE_CONTENT
                       height: SIZE_CONTENT
-                      radius: 10
                       border_width: 0
-                      bg_color: 0x000000
-                      bg_opa: 45%
-                      pad_left: 10
-                      pad_right: 10
-                      pad_top: 6
-                      pad_bottom: 6
+                      bg_opa: TRANSP
+                      pad_all: 0
                       scrollable: false
                       clickable: false
                   # Touch area above the image: tap = restart when stopped, otherwise controls;
