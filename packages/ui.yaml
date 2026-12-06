@@ -95,14 +95,14 @@ lvgl:
       - obj:
           id: dots
           styles: plain
-          align: RIGHT_MID
-          x: -8
-          width: 12
-          height: SIZE_CONTENT
+          align: BOTTOM_MID
+          y: -10
+          width: SIZE_CONTENT
+          height: 12
           layout:
-            pad_row: 10
+            pad_column: 10
             type: FLEX
-            flex_flow: COLUMN
+            flex_flow: ROW
             flex_align_cross: CENTER
           widgets:
             - obj: {id: dot_0, width: 9, height: 9, radius: 5, border_width: 0, bg_color: 0xFFFFFF, bg_opa: COVER}

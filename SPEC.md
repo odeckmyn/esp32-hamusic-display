@@ -66,7 +66,7 @@ Handled by the integration: `stations.json` and the logos stay in the folder set
 
 ## Screens
 
-Vertical swipe navigation between 3 screens stacked top to bottom (LVGL `tileview`), dots on the right edge.
+Vertical swipe navigation between 3 screens stacked top to bottom (LVGL `tileview`), dots centred at the bottom edge.
 
 ### 1. Now playing (variant F)
 
