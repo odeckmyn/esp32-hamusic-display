@@ -76,6 +76,7 @@ class _Launch:
     content_id: str
     title: str
     was_playing: bool
+    interrupted: bool = False  # the player left "playing" since the request
 
 
 class HamusicEngine:
@@ -420,13 +421,18 @@ class HamusicEngine:
 
     @callback
     def _check_launch(self) -> None:
-        """The launch is confirmed when the player plays new content."""
+        """The launch is confirmed when the player plays new content, or plays again after
+        a stop or buffering (some players expose neither content id nor title)."""
         launch = self._launch
-        if launch is None or self._state(self.player) != "playing":
+        if launch is None:
+            return
+        if self._state(self.player) != "playing":
+            launch.interrupted = True
             return
         content_id = str(self._attr(self.player, "media_content_id") or "")
         title = str(self._attr(self.player, "media_title") or "")
-        if not launch.was_playing or content_id != launch.content_id or title != launch.title:
+        if (not launch.was_playing or launch.interrupted
+                or content_id != launch.content_id or title != launch.title):
             self._end_launch()
 
     @callback

@@ -151,6 +151,23 @@ async def test_launch_confirmed_by_new_content(hass):
     assert hass.states.get("sensor.hamusic_now").state == "playing"
 
 
+async def test_launch_confirmed_after_buffering(hass):
+    """A player without content id or title: buffering then playing confirms."""
+    await setup(hass)
+    async_mock_service(hass, "input_select", "select_next")
+    async_mock_service(hass, "script", "turn_on")
+    player(hass)
+    await hass.async_block_till_done()
+    await hass.services.async_call(DOMAIN, "next", {}, blocking=True)
+    assert hass.states.get("sensor.hamusic_now").state == "loading"
+    player(hass, "buffering")
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.hamusic_now").state == "loading"
+    player(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.hamusic_now").state == "playing"
+
+
 async def test_launch_timeout(hass):
     await setup(hass)
     async_mock_service(hass, "script", "turn_on")
