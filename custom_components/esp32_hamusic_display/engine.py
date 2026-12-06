@@ -48,6 +48,9 @@ _LOGGER = logging.getLogger(__name__)
 
 LAUNCH_FAILED = "Station injoignable"
 META_WATCH = timedelta(seconds=10)  # surveillance de stations.json
+# Nouveau morceau dont la pochette se prépare : on attend jusqu'à 2 s pour publier titre et pochette
+# ensemble, plutôt que d'afficher le logo une fraction de seconde.
+COVER_HOLD = 2.0
 
 
 def _float(value: Any) -> float | None:
@@ -106,6 +109,10 @@ class HamusicEngine:
         self.now_doc = ""
         self.now_rev = 0
         self._now_content = ""
+        self._published_track: tuple | None = None
+        self._hold_track: tuple | None = None
+        self._hold_until = 0.0
+        self._hold_cancel: CALLBACK_TYPE | None = None
         self.presets_doc = ""
         self.presets_rev = ""
 
@@ -136,6 +143,9 @@ class HamusicEngine:
         self._unsubs.clear()
         self._end_launch()
         self._stop_live()
+        if self._hold_cancel:
+            self._hold_cancel()
+            self._hold_cancel = None
 
     @callback
     def add_listener(self, update: Callable[[], None]) -> CALLBACK_TYPE:
@@ -285,6 +295,9 @@ class HamusicEngine:
                 self.covers.request(artist, title, self._refresh)
             elif found:
                 self.now.cover = found
+        cover_pending = (
+            not self.now.cover and self._cover_allowed() and self.covers.pending(self.now.artist, self.now.title)
+        )
         # Pochette : publiée seulement quand elle est prête ; le logo reste affiché en attendant
         if self.now.cover:
             source = self.now.cover
@@ -292,9 +305,11 @@ class HamusicEngine:
             ready = self.images.lookup(key)
             if ready is None:
                 self.images.request(key, lambda: self.images.make_cover(source), self._refresh)
+                cover_pending = self.images.pending(key)
             self.now.cover = ready or ""
         content = json.dumps(self.now.content(), ensure_ascii=False, separators=(",", ":"))
-        if content != self._now_content:
+        if content != self._now_content and not self._hold_for_cover(cover_pending):
+            self._published_track = self._track()
             self._now_content = content
             self.now_rev += 1
             self.now_doc = json.dumps(
@@ -305,6 +320,33 @@ class HamusicEngine:
         if changed:
             for update in list(self._listeners):
                 update()
+
+    def _track(self) -> tuple:
+        return (self.now.state, self.now.context, self.now.title, self.now.artist)
+
+    def _hold_for_cover(self, cover_pending: bool) -> bool:
+        """Vrai tant qu'il vaut mieux garder le document publié : nouveau morceau, pochette imminente."""
+        track = self._track()
+        if (
+            not self.now_doc  # premier document : publié tout de suite
+            or self.now.state != "playing"
+            or not cover_pending
+            or track == self._published_track
+        ):
+            self._hold_track = None
+            return False
+        now = self.hass.loop.time()
+        if track != self._hold_track:
+            self._hold_track, self._hold_until = track, now + COVER_HOLD
+            if self._hold_cancel:
+                self._hold_cancel()
+            self._hold_cancel = async_call_later(self.hass, COVER_HOLD, self._hold_expired)
+        return now < self._hold_until
+
+    @callback
+    def _hold_expired(self, _now: Any) -> None:
+        self._hold_cancel = None
+        self._refresh()
 
     def _cover_allowed(self) -> bool:
         """Morceau identifié qui joue, hors pub : une recherche de pochette a du sens."""
@@ -350,10 +392,11 @@ class HamusicEngine:
             self._live = (station, meta)
         elif self._live and self._live[0] == station:
             self._live = None
-        self._live_cancel = async_call_later(
-            self.hass, delay, lambda _now: self.hass.async_create_background_task(
-                self._poll_live(station, station_id), "hamusic livemeta")
-        )
+        @callback
+        def _again(_now: Any) -> None:
+            self.hass.async_create_background_task(self._poll_live(station, station_id), "hamusic livemeta")
+
+        self._live_cancel = async_call_later(self.hass, delay, _again)
         self._refresh()
 
     # ------------------------------------------------------------------ lancement d'une station

@@ -152,6 +152,10 @@ class CoverSearch:
         """Adresse trouvée, "" si rien, None si pas encore cherché."""
         return self._cache.get(self.key(artist, title))
 
+    def pending(self, artist: str, title: str) -> bool:
+        """Recherche en cours."""
+        return self.key(artist, title) in self._pending
+
     def request(self, artist: str, title: str, on_done) -> None:
         key = self.key(artist, title)
         if key in self._cache or key in self._pending:

@@ -2,8 +2,11 @@
 
 import json
 import time
+from datetime import timedelta
 
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
+
+from homeassistant.util import dt as dt_util
 
 from custom_components.esp32_hamusic_display.const import DOMAIN
 from custom_components.esp32_hamusic_display.providers import (
@@ -104,6 +107,20 @@ async def test_fip_metadata_from_radio_france(hass, aioclient_mock):
     await setup(hass)
     now = doc(hass)
     assert (now["title"], now["artist"]) == ("Dolce Vita", "Ryan Paris")
+
+
+async def test_radio_france_polled_again(hass, aioclient_mock):
+    """La relance programmée de livemeta part bien (callback dans la boucle, pas dans un thread)."""
+    aioclient_mock.clear_requests()
+    aioclient_mock.get("https://api.radiofrance.fr/livemeta/pull/7", json=livemeta(time.time()))
+    aioclient_mock.get("https://www.radiofrance.fr/s3/cover.jpg", status=404)
+    await setup(hass)
+    def polls():
+        return sum("livemeta/pull/7" in str(call[1]) for call in aioclient_mock.mock_calls)
+    first = polls()
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=95))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert polls() > first
 
 
 async def test_cover_search_for_station_without_picture(hass, aioclient_mock):

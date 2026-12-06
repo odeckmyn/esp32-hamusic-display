@@ -61,7 +61,8 @@ Then **Settings → Devices & services → Add integration → ESP32 HAMusic Dis
   (`level`).
 - **Images**: served at `/api/esp32_hamusic_display/img/<hash>.jpg|png`, already sized for their slot. Covers are
   480×480 JPEG, logos are PNG at 300, 120 and 112 px (uniform margins trimmed, logo filling 76 % of the square). URLs are content hashes, and a cover is only published once it is
-  ready, so the station logo stays on screen until then.
+  ready. A new track waits up to 2 s for its cover, so title and cover change together; past that, the station logo
+  shows until the cover is ready.
 
 The full contract is in [PLAN_INTEGRATION.md](PLAN_INTEGRATION.md). A ready-made prompt for an agent with access to your
 Home Assistant installs and checks the integration: [ha/PROMPT_AGENT_INSTALL.md](ha/PROMPT_AGENT_INSTALL.md).

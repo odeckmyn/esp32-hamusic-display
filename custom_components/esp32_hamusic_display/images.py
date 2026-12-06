@@ -18,7 +18,7 @@ import re
 import tempfile
 
 import aiohttp
-from PIL import Image, ImageChops, ImageOps
+from PIL import Image, ImageChops, ImageColor, ImageDraw, ImageOps
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -104,13 +104,56 @@ def _trim(img: Image.Image, tolerance: int = 12) -> Image.Image:
     return img.crop(box)
 
 
+def _ring(img: Image.Image, inset: int) -> list[tuple[int, int, int]]:
+    """Pixels du contour situé à `inset` pixels du bord."""
+    w, h = img.size
+    x0, y0, x1, y1 = inset, inset, w - 1 - inset, h - 1 - inset
+    if x1 <= x0 or y1 <= y0:
+        return []
+    px = img.load()
+    edge = [px[x, y0] for x in range(x0, x1 + 1)] + [px[x, y1] for x in range(x0, x1 + 1)]
+    edge += [px[x0, y] for y in range(y0 + 1, y1)] + [px[x1, y] for y in range(y0 + 1, y1)]
+    return edge
+
+
+def _shave(img: Image.Image, bg: str, max_px: int = 3) -> Image.Image:
+    """Retire le liseré d'anticrénelage d'un logo à fond plein de la couleur `bg`.
+
+    Un carré rouge rogné sur une toile claire garde une rangée de pixels mélangés ; posé sur un
+    fond rouge, elle dessinerait un cadre. On retire les rangées extérieures tant que celle juste
+    en dessous est presque entièrement de la couleur du fond.
+    """
+    ref = ImageColor.getrgb(bg)
+
+    def near(c: tuple[int, int, int], tol: int) -> bool:
+        return max(abs(a - b) for a, b in zip(c, ref)) <= tol
+
+    shaved = False
+    for _ in range(max_px):
+        outer, inner = _ring(img, 0), _ring(img, 1)
+        if not inner:
+            break
+        outer_off = sum(not near(c, 12) for c in outer) / len(outer)
+        inner_on = sum(near(c, 40) for c in inner) / len(inner)
+        if outer_off < 0.3 or inner_on < 0.9:
+            break
+        img = img.crop((1, 1, img.width - 1, img.height - 1))
+        shaved = True
+    if shaved and min(img.size) > 4 * max_px:
+        # Bord du bloc repeint à la couleur exacte du fond : plus de coins arrondis ni de nuance
+        # légèrement différente qui dessineraient un cadre une fois l'image agrandie.
+        img = img.copy()
+        ImageDraw.Draw(img).rectangle((0, 0, img.width - 1, img.height - 1), outline=ref, width=max_px)
+    return img
+
+
 def render_logo(data: bytes, size: int, bg: str) -> bytes:
     """Logo : marges unies retirées, puis centré sur `bg` dans un carré `size` x `size`, PNG opaque.
 
     Le logo occupe au plus 76 % du côté. Un logo déjà composé par la synchro (carré 480 sur son
     fond) redonne le même cadrage ; un logo noyé dans une grande marge (image og:image) est agrandi.
     """
-    img = _trim(_flatten(_open(data), bg))
+    img = _shave(_trim(_flatten(_open(data), bg)), bg)
     inner = max(1, round(size * LOGO_FILL))
     img = ImageOps.contain(img, (inner, inner), Image.Resampling.LANCZOS)
     canvas = Image.new("RGB", (size, size), bg)
@@ -135,6 +178,10 @@ class ImageStore:
     def lookup(self, key: tuple) -> str | None:
         return self._ready.get(key)
 
+    def pending(self, key: tuple) -> bool:
+        """Préparation en cours."""
+        return key in self._tasks
+
     def path_for(self, name: str) -> Path | None:
         if not NAME_RE.match(name):
             return None
@@ -158,7 +205,6 @@ class ImageStore:
                 await self.hass.async_add_executor_job(self._write, name, data)
             self._ready[key] = f"{URL_PREFIX}/{name}"
             self._failed.pop(key, None)
-            on_ready()
         except (ImageError, aiohttp.ClientError, TimeoutError, OSError) as err:
             _LOGGER.info("Image %s indisponible : %s", str(key[:2])[:160], err)
             self._failed[key] = self.hass.loop.time()
@@ -167,6 +213,8 @@ class ImageStore:
             self._failed[key] = self.hass.loop.time()
         finally:
             self._tasks.pop(key, None)
+        # Prête ou en échec : le moteur republie (avec l'image, ou sans plus l'attendre)
+        on_ready()
 
     def _write(self, name: str, data: bytes) -> None:
         self.cache_dir.mkdir(parents=True, exist_ok=True)

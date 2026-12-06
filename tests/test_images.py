@@ -61,6 +61,19 @@ def test_render_logo_trims_wide_margin():
     assert img.getpixel((5, 60)) == (250, 250, 250)
 
 
+def test_render_logo_blends_block_into_same_bg():
+    # Carré rouge anticrénelé sur une toile claire, station au fond rouge : pas de cadre clair
+    canvas = Image.new("RGB", (961, 961), (250, 250, 250))
+    ImageDraw.Draw(canvas).rectangle((381, 381, 580, 580), fill=(226, 2, 52))
+    canvas = canvas.resize((480, 480), Image.Resampling.LANCZOS)  # bord en demi-pixel : liseré mélangé
+    out = io.BytesIO()
+    canvas.save(out, "PNG")
+    img = Image.open(io.BytesIO(render_logo(out.getvalue(), 120, "#E20234")))
+    for x in range(0, 120):
+        r, g, b = img.getpixel((x, 60))
+        assert g < 40, (x, (r, g, b))  # aucun pixel clair sur la ligne du milieu
+
+
 def test_render_logo_keeps_full_bleed_image():
     # Coins différents (photo, logo à fond perdu) : pas de rognage, l'image entière est réduite
     canvas = Image.new("RGB", (400, 400), (0, 0, 0))
@@ -179,3 +192,24 @@ async def test_stations_json_reread_when_rewritten(hass):
     await hass.async_block_till_done(wait_background_tasks=True)
     items = doc(hass, "sensor.hamusic_presets")["items"]
     assert items[1]["tile"] and items[1]["bg"] == "#FFFFFF"
+
+
+async def test_new_track_waits_for_its_cover(hass, aioclient_mock):
+    """Titre et pochette arrivent ensemble : pas de passage par le logo entre deux pochettes."""
+    aioclient_mock.get("https://covers.example/a.jpg", content=jpeg(), headers={"Content-Type": "image/jpeg"})
+    await setup(hass)
+    seen = []
+    hass.bus.async_listen(
+        "state_changed",
+        lambda e: seen.append(json.loads(e.data["new_state"].attributes["doc"]))
+        if e.data["entity_id"] == "sensor.hamusic_now" and e.data["new_state"]
+        and "doc" in e.data["new_state"].attributes else None,
+    )
+    hass.states.async_set(
+        "media_player.salon",
+        "playing",
+        {"media_title": "Dolce Vita", "media_artist": "Ryan Paris", "entity_picture": "https://covers.example/a.jpg"},
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    with_title = [d for d in seen if d["title"] == "Dolce Vita"]
+    assert with_title and all(d["cover"] for d in with_title)
