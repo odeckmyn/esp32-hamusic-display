@@ -95,14 +95,14 @@ lvgl:
       - obj:
           id: dots
           styles: plain
-          align: BOTTOM_MID
-          y: -10
-          width: SIZE_CONTENT
-          height: 12
+          align: RIGHT_MID
+          x: -8
+          width: 12
+          height: SIZE_CONTENT
           layout:
-            pad_column: 10
+            pad_row: 10
             type: FLEX
-            flex_flow: ROW
+            flex_flow: COLUMN
             flex_align_cross: CENTER
           widgets:
             - obj: {id: dot_0, width: 9, height: 9, radius: 5, border_width: 0, bg_color: 0xFFFFFF, bg_opa: COVER}
@@ -232,7 +232,7 @@ lvgl:
               - id: tile_now
                 row: 0
                 column: 0
-                dir: HOR
+                dir: VER
                 widgets:
                   - image:
                       id: art_widget
@@ -272,7 +272,7 @@ lvgl:
                             align: CENTER
                             y: -70
                   # Touch area above the image: tap = restart when stopped, otherwise controls;
-                  # swipe up = next station, swipe down = previous.
+                  # swipe left = next station, swipe right = previous (screens change with up/down swipes).
                   # A swipe also ends with a click on release: it is ignored then.
                   - obj:
                       x: 0
@@ -290,9 +290,9 @@ lvgl:
                               lambda: 'return lv_indev_get_gesture_dir(lv_indev_active()) == LV_DIR_NONE;'
                             then:
                               - script.execute: tap_art
-                      on_swipe_up:
+                      on_swipe_left:
                         - script.execute: {id: act_step, dir: 1}
-                      on_swipe_down:
+                      on_swipe_right:
                         - script.execute: {id: act_step, dir: -1}
                   - spinner:
                       id: art_spinner
@@ -466,9 +466,9 @@ lvgl:
                               lambda: 'return lv_indev_get_gesture_dir(lv_indev_active()) == LV_DIR_NONE;'
                             then:
                               - lvgl.widget.hide: controls
-                      on_swipe_up:
+                      on_swipe_left:
                         - script.execute: {id: act_step, dir: 1}
-                      on_swipe_down:
+                      on_swipe_right:
                         - script.execute: {id: act_step, dir: -1}
                       layout:
                         pad_column: 28
@@ -530,9 +530,9 @@ lvgl:
 
               # ================================================= Screen 2: Radios
               - id: tile_radios
-                row: 0
-                column: 1
-                dir: HOR
+                row: 1
+                column: 0
+                dir: VER
                 widgets:
                   - label: {id: lbl_radios_title, text: "", text_font: f27b, text_color: 0xFFFFFF, x: 22, y: 20}
                   - label: {id: lbl_radio_count, text: "", text_font: f17, styles: dim_text, align: TOP_RIGHT, x: -22, y: 28}
@@ -787,9 +787,9 @@ lvgl:
 
               # ================================================= Screen 3: Settings
               - id: tile_settings
-                row: 0
-                column: 2
-                dir: HOR
+                row: 2
+                column: 0
+                dir: VER
                 widgets:
                   - label: {id: lbl_settings_title, text: "", text_font: f27b, text_color: 0xFFFFFF, x: 28, y: 22}
                   # Volume

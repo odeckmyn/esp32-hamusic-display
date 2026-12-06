@@ -66,7 +66,7 @@ Handled by the integration: `stations.json` and the logos stay in the folder set
 
 ## Screens
 
-Horizontal swipe navigation between 3 screens (LVGL `tileview`), dots at the bottom.
+Vertical swipe navigation between 3 screens stacked top to bottom (LVGL `tileview`), dots on the right edge.
 
 ### 1. Now playing (variant F)
 
@@ -86,7 +86,7 @@ Horizontal swipe navigation between 3 screens (LVGL `tileview`), dots at the bot
 | Track with duration | progress bar interpolated every second, elapsed time / duration |
 | Wheel | volume banner for 2 s (value, bar 2 → 70 %); hidden during an ad |
 | Tap | ⏮ ⏯ ⏭ for 4 s over the cover art |
-| Vertical swipe on the cover area | up: next station (next track for other sources), down: previous; the release does not count as a tap |
+| Horizontal swipe on the cover area | left: next station (next track for other sources), right: previous; the release does not count as a tap |
 | Stopped | content dimmed, then screen off |
 
 The placeholder title (`Radiomeuh.com`) is also filtered by text, in addition to the ad indicator.
@@ -94,7 +94,7 @@ The placeholder title (`Radiomeuh.com`) is also filtered by text, in addition to
 ### 2. Radios
 
 - 3 × 2 grid, logo on its background, name below. Current station outlined in turquoise (4 px, inside the tile), equalizer icon. Tiles with a very dark background get a 2 px dark grey outline (`#3A3A3A`) so they do not merge into the black screen.
-- More than 6 stations: ▲ ▼ buttons and "1/2" at the top right (vertical swiping was ruled out: it conflicts with the tileview scrolling).
+- More than 6 stations: ▲ ▼ buttons and "1/2" at the top right (vertical swiping is taken by the navigation between screens).
 - Logos are loaded into 6 image slots reused from one page to the next.
 
 ### 3. Settings
