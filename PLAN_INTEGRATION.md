@@ -179,9 +179,9 @@ Download, resizing with Pillow (already present in HA), on-disk cache, HTTP view
 
 ### Phase 5: installation in your HA (only if you ask for it)
 
-- **Installation by your HA agent**: [ha/PROMPT_AGENT_INSTALL.md](ha/PROMPT_AGENT_INSTALL.md) has it install the
-  integration (HACS custom repository, or a copy of `custom_components/esp32_hamusic_display`), add France Inter, configure
-  and check it without playing anything unless you agree.
+- **Installation by your HA agent**: [ha/PROMPT_AGENT_INSTALL.md](ha/PROMPT_AGENT_INSTALL.md) is written for a browser
+  agent (Claude in Chrome) on the HA web UI: backup, HACS install, France Inter, configuration, checks without playing
+  anything unless you agree.
 - **France Inter** added to the list of stations **and** to the `radio_agut_lancer` script.
 - **Old system kept in parallel** until acceptance testing on the device: `radio_agut_logos` package, `sync_logos.py`,
   `shell_command`. Then we remove it.

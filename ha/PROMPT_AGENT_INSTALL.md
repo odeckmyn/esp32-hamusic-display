@@ -1,37 +1,49 @@
-# Prompt for the agent that has access to Home Assistant: installing the integration
+# Prompt for a browser agent on Home Assistant: installing the integration
 
-Copy everything below the separator line. The `radio_agut` entity ids are the author's; adapt them to your setup.
+Written for an agent that drives the Home Assistant web UI in a browser (for example Claude in Chrome), with no shell
+or file access. Copy everything below the separator line. The `radio_agut` entity ids are the author's; adapt them to
+your setup.
 
 ---
 
-You have access to my Home Assistant (HA OS). Install the **ESP32 HAMusic Display** integration, configure it, add
-France Inter to my radios, check that it works, then report back to me. Reply in English, in a direct style.
+You are driving my Home Assistant in this browser tab. Install the **ESP32 HAMusic Display** integration, configure
+it, add France Inter to my radios, check that it works, then report back to me. Work only through the HA web UI.
+Reply in English, in a direct style.
 
 ## Rules
 
 - **Do not remove or change the current logo system**: the `radio_agut_logos` package, `sync_logos.py`, its
   `shell_command` and `/config/www/radio_agut/` stay as they are. The integration reads that folder.
-- **Ask me before starting any playback** (it would play in my living room) and before restarting HA.
-- Back up every file you edit (copy it with a `.bak-YYYYMMDD` suffix) and list them in your report.
+- **Ask me before**: restarting HA, starting any playback (it would play in my living room), editing a YAML file,
+  and any step not described here.
+- **Never open an audio stream URL in a tab**: it would start playing.
+- Before you edit a script or a helper, copy its current YAML (the editor's *⋮ → Edit in YAML*) into your report, so I
+  can restore it.
 - If something does not match what this prompt describes, stop and tell me instead of improvising.
 
-## 1. Install the integration
+## 0. Backup
 
-Preferred route, HACS: *HACS → ⋮ → Custom repositories*, URL `https://github.com/odeckmyn/esp32-hamusic-display`,
-type *Integration*, then download **ESP32 HAMusic Display**. If HACS is not installed, copy the
-`custom_components/esp32_hamusic_display` folder of that repository into `/config/custom_components/`.
+*Settings → System → Backups → Backup now*, wait for it to finish, and note its name.
 
-Then restart HA (ask me first) and check the log has no error mentioning `esp32_hamusic_display`.
+## 1. Install the integration through HACS
+
+*HACS → ⋮ → Custom repositories*: repository `https://github.com/odeckmyn/esp32-hamusic-display`, type
+*Integration*, *Add*. Then open **ESP32 HAMusic Display** in HACS and *Download* (default version). If HACS is not
+installed, stop and tell me.
+
+Then ask me, and restart HA (*Settings → ⋮ (top right) → Restart Home Assistant*). Once it is back, check
+*Settings → System → Logs* has no error mentioning `esp32_hamusic_display`.
 
 ## 2. Add France Inter
 
-- Find where `script.radio_agut_lancer` (or what it calls) defines the stream URL of each station. Add France Inter
-  there, the same way as the others, with the stream `https://icecast.radiofrance.fr/franceinter-hifi.aac`. Check the URL
-  answers (HTTP 200, audio content type) without playing it.
-- Add the option `France Inter` to `input_select.radio_agut`, at the end of the list, wherever that helper is defined
-  (YAML or UI).
-- The logo sync runs when the list changes: check that `/config/www/radio_agut/stations.json` then has a
-  `France Inter` entry and a `france_inter.png`. If not, run the sync once by hand and tell me what happened.
+- Open `script.radio_agut_lancer` (*Settings → Automations & scenes → Scripts*) and find where it gets the stream URL
+  of each station (in the script itself, or in what it calls). Add France Inter there, the same way as the others,
+  with the stream `https://icecast.radiofrance.fr/franceinter-hifi.aac` (already checked: it answers with AAC audio).
+- Add the option `France Inter` at the end of `input_select.radio_agut` (*Settings → Devices & services → Helpers*).
+- If either one is defined in YAML (the UI says it cannot be edited there), stop and tell me where it lives: I will
+  tell you how to proceed.
+- The logo sync runs when the list changes. Open `/local/radio_agut/stations.json` on this HA in a new tab: it must
+  have a `France Inter` entry. Then open `/local/radio_agut/france_inter.png`. If either is missing, tell me.
 
 ## 3. Configure the integration
 
@@ -50,21 +62,26 @@ Then restart HA (ask me first) and check the log has no error mentioning `esp32_
 
 ## 4. Check, without playing anything
 
-- `sensor.hamusic_presets` exists; its `doc` attribute is JSON with one item per station, France Inter included, each
-  with a `tile` path. Open one tile at `http://<HA>:<port><tile>` and check it is a PNG of the logo.
-- `sensor.hamusic_now` exists; its state follows `media_player.salon` and its `doc` attribute is JSON.
-- The five actions `esp32_hamusic_display.play_pause`, `next`, `previous`, `play_preset`, `set_volume` are listed in
-  *Developer tools → Actions*.
-- If I agree to a playback test: call `esp32_hamusic_display.play_preset` with `id: fip`. `sensor.hamusic_now` must go
-  to `loading`, then `playing` with the track from Radio France and a `cover` path within a few seconds. Then call
-  `esp32_hamusic_display.play_pause` to stop.
+In *Developer tools → States*:
+
+- `sensor.hamusic_presets` exists. Its `doc` attribute is JSON with one item per station, France Inter included, each
+  with a `tile` path. Open one tile path on this HA in a new tab: it must show the station logo.
+- `sensor.hamusic_now` exists. Its state follows `media_player.salon`, and its `doc` attribute is JSON.
+
+In *Developer tools → Actions*, the five actions `esp32_hamusic_display.play_pause`, `next`, `previous`,
+`play_preset` and `set_volume` are listed. Do not run them.
+
+If I agree to a playback test: run `esp32_hamusic_display.play_preset` with `id: fip`. Within a few seconds,
+`sensor.hamusic_now` must go to `loading`, then `playing`, with the track from Radio France and a `cover` path in
+`doc`. Then run `esp32_hamusic_display.play_pause` to stop.
 
 ## 5. ESPHome device
 
-If an ESPHome device for the screen (or its simulator) already exists, check that *Allow the device to perform Home
-Assistant actions* is enabled in its options. Do not add or flash any device.
+If an ESPHome device for the screen (or its simulator) exists, check in *Settings → Devices & services → ESPHome →
+(device) → Configure* that *Allow the device to perform Home Assistant actions* is enabled. Do not add or flash any
+device.
 
 ## Report
 
-What you installed and how, the files you edited (with their backups), the `doc` of `sensor.hamusic_presets`, any
+The backup name, what you installed, the YAML you copied before editing, the `doc` of `sensor.hamusic_presets`, any
 warning or error from the log, and anything you could not do.
