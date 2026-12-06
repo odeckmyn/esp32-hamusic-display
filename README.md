@@ -60,7 +60,8 @@ Then **Settings → Devices & services → Add integration → ESP32 HAMusic Dis
   480×480 JPEG, logos are PNG at 300, 120 and 112 px. URLs are content hashes, and a cover is only published once it is
   ready, so the station logo stays on screen until then.
 
-The full contract is in [PLAN_INTEGRATION.md](PLAN_INTEGRATION.md).
+The full contract is in [PLAN_INTEGRATION.md](PLAN_INTEGRATION.md). A ready-made prompt for an agent with access to your
+Home Assistant installs and checks the integration: [ha/PROMPT_AGENT_INSTALL.md](ha/PROMPT_AGENT_INSTALL.md).
 
 ## Firmware (ESPHome)
 

@@ -1,6 +1,9 @@
 {
   "domain": "esp32_hamusic_display",
   "name": "ESP32 HAMusic Display",
+  "categories": [
+    "media_entertainment.music_radio_services"
+  ],
   "codeowners": [
     "@odeckmyn"
   ],
