@@ -289,8 +289,13 @@ text_sensor:
           // A station started elsewhere (remote, HA): go back to the Now playing screen
           if (d.loading() && !before.loading())
             lv_tileview_set_tile(id(tiles), id(tile_now), LV_ANIM_ON);
-          // Volume changed elsewhere: volume banner
-          if (before.valid && !d.ad && !std::isnan(d.volume) && !std::isnan(before.volume) &&
+          // Volume changed elsewhere: volume banner. Not around a station change: the
+          // player (speaker group) reports passing volume values while it switches stream.
+          static uint32_t switching_since = 0;
+          if (d.loading() || before.loading() || d.preset != before.preset || d.context != before.context)
+            switching_since = millis();
+          const bool switching = millis() - switching_since < 4000;
+          if (before.valid && !d.ad && !switching && !std::isnan(d.volume) && !std::isnan(before.volume) &&
               std::fabs(d.volume - before.volume) > 0.004 && id(volume_seen))
             id(show_volume_toast).execute();
           if (!std::isnan(d.volume)) id(volume_seen) = true;
