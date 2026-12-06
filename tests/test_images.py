@@ -194,6 +194,22 @@ async def test_stations_json_reread_when_rewritten(hass):
     assert items[1]["tile"] and items[1]["bg"] == "#FFFFFF"
 
 
+async def test_stations_json_reread_with_same_date(hass):
+    """Content changed but the date did not (rewrite caught half-way): still picked up."""
+    await setup(hass)
+    folder = Path(hass.config.path("www/radio_logos"))
+    meta = folder / "stations.json"
+    stamp = meta.stat().st_mtime
+    meta.write_text(json.dumps({"version": 1, "stations": [
+        {"name": "FIP", "logo": "fip.png", "bg": "#E2007A"},
+        {"name": "Radio Meuh", "bg": "#123456"},
+    ]}))
+    os.utime(meta, (stamp, stamp))
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=11))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert doc(hass, "sensor.hamusic_presets")["items"][1]["bg"] == "#123456"
+
+
 async def test_new_track_waits_for_its_cover(hass, aioclient_mock):
     """Title and cover arrive together: no flash of the logo between two covers."""
     aioclient_mock.get("https://covers.example/a.jpg", content=jpeg(), headers={"Content-Type": "image/jpeg"})

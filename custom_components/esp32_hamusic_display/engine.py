@@ -192,16 +192,15 @@ class HamusicEngine:
         return url or ""
 
     # ------------------------------------------------------------------ stations.json (current logo sync)
-    async def _load_station_meta(self, force: bool = True) -> None:
+    async def _load_station_meta(self) -> None:
+        """Read stations.json and republish if its content or date changed. The file is small
+        and read every META_WATCH: comparing the date alone missed a rewrite caught half-way
+        at startup (the display kept fallback colors until the next reload)."""
         path = self.logos_dir / "stations.json"
-
-        known = self._meta_mtime
 
         def _read() -> tuple[float | None, dict] | None:
             try:
                 mtime = path.stat().st_mtime
-                if not force and mtime == known:
-                    return None  # unchanged: no need to read it again
                 data = json.loads(path.read_text(encoding="utf-8"))
             except OSError:
                 return None, {}
@@ -218,7 +217,7 @@ class HamusicEngine:
             self._refresh()
 
     async def _watch_meta(self, _now: Any) -> None:
-        await self._load_station_meta(force=False)
+        await self._load_station_meta()
 
     async def _periodic(self, _now: Any) -> None:
         await self._load_station_meta()
