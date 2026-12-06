@@ -1,0 +1,974 @@
+# Interface LVGL : 3 écrans en tileview (En cours, Radios, Réglages), variante F des maquettes.
+# Maquettes : mockups/index.html
+
+font:
+  - id: f14
+    file: "gfonts://Inter@400"
+    size: 14
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - id: f17
+    file: "gfonts://Inter@400"
+    size: 17
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - id: f19
+    file: "gfonts://Inter@500"
+    size: 19
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - id: f20
+    file: "gfonts://Inter@400"
+    size: 20
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - id: f27b
+    file: "gfonts://Inter@700"
+    size: 27
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - id: f44b                      # nom ou initiales des stations sans logo
+    file: "gfonts://Inter@700"
+    size: 44
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  # Icônes Material Design (https://pictogrammers.com/library/mdi/)
+  - id: icons24
+    file:
+      type: web
+      url: https://github.com/Pictogrammers/pictogrammers.github.io/raw/main/@mdi/font/7.4.47/fonts/materialdesignicons-webfont.ttf
+    size: 24
+    bpp: 4
+    glyphs: [
+      "\U000F057E", # volume-high
+      "\U000F00DF", # brightness-6
+      "\U000F04B2", # sleep
+      "\U000F0EA2", # equalizer
+      "\U000F00E6", # bullhorn
+      "\U000F0143", # chevron-up
+      "\U000F0140", # chevron-down
+      "\U000F091F", # wifi-strength-1
+      "\U000F0922", # wifi-strength-2
+      "\U000F0925", # wifi-strength-3
+      "\U000F0928", # wifi-strength-4
+      ]
+  - id: icons56
+    file:
+      type: web
+      url: https://github.com/Pictogrammers/pictogrammers.github.io/raw/main/@mdi/font/7.4.47/fonts/materialdesignicons-webfont.ttf
+    size: 56
+    bpp: 4
+    glyphs: [
+      "\U000F040A", # play
+      "\U000F03E4", # pause
+      "\U000F04DB", # stop
+      "\U000F04AE", # skip-previous
+      "\U000F04AD", # skip-next
+      "\U000F057E", # volume-high
+      "\U000F092E", # wifi-strength-off-outline
+      "\U000F07D0", # home-assistant
+      ]
+
+lvgl:
+  id: lvgl_root
+  displays: [lcd]
+  touchscreens: [touch]
+  buffer_size: 25%
+  default_font: f17
+  style_definitions:
+    - id: plain
+      bg_opa: TRANSP
+      border_width: 0
+      pad_all: 0
+      radius: 0
+    - id: dim_text
+      text_color: 0xA8A8A8
+    - id: slider_style
+      bg_color: 0x333333
+      bg_opa: COVER
+      radius: 5
+
+  top_layer:
+    widgets:
+      # Points de navigation entre écrans
+      - obj:
+          id: dots
+          styles: plain
+          align: BOTTOM_MID
+          y: -10
+          width: SIZE_CONTENT
+          height: 12
+          layout:
+            pad_column: 10
+            type: FLEX
+            flex_flow: ROW
+            flex_align_cross: CENTER
+          widgets:
+            - obj: {id: dot_0, width: 9, height: 9, radius: 5, border_width: 0, bg_color: 0xFFFFFF, bg_opa: COVER}
+            - obj: {id: dot_1, width: 9, height: 9, radius: 5, border_width: 0, bg_color: 0xFFFFFF, bg_opa: 35%}
+            - obj: {id: dot_2, width: 9, height: 9, radius: 5, border_width: 0, bg_color: 0xFFFFFF, bg_opa: 35%}
+
+      # Bandeau de volume (roulette BILRESA), visible depuis n'importe quel écran
+      - obj:
+          id: vol_toast
+          hidden: true
+          x: 70
+          y: 28
+          width: 340
+          height: 108
+          radius: 18
+          border_width: 0
+          bg_color: 0x141414
+          bg_opa: 88%
+          pad_all: 16
+          scrollable: false
+          widgets:
+            - label:
+                text: "\U000F057E"
+                text_font: icons24
+                text_color: 0xFFFFFF
+                x: 0
+                y: 2
+            - label:
+                id: lbl_toast_value
+                text: "34 %"
+                text_font: f27b
+                text_color: 0xFFFFFF
+                x: 36
+                y: 0
+            - bar:
+                id: toast_bar
+                x: 0
+                y: 44
+                width: 308
+                height: 8
+                min_value: 2
+                max_value: 70
+                value: 34
+                bg_color: 0x444444
+                radius: 4
+                indicator:
+                  bg_color: 0x1DE9B6
+                  radius: 4
+            - label: {text: "2 %", text_font: f14, text_color: 0x8A8A8A, x: 0, y: 58}
+            - label: {text: "Salon · 2 HomePod", text_font: f14, text_color: 0x8A8A8A, align: TOP_MID, y: 58}
+            - label: {text: "70 %", text_font: f14, text_color: 0x8A8A8A, align: TOP_RIGHT, y: 58}
+
+      # Écran "Wi-Fi perdu" / "Home Assistant injoignable", par-dessus tout
+      - obj:
+          id: offline_screen
+          hidden: true
+          x: 0
+          y: 0
+          width: 480
+          height: 480
+          radius: 0
+          border_width: 0
+          bg_color: 0x0B0B0B
+          bg_opa: COVER
+          scrollable: false
+          widgets:
+            - label:
+                id: lbl_offline_icon
+                text: "\U000F092E"
+                text_font: icons56
+                text_color: 0xF0A020
+                align: TOP_MID
+                y: 120
+            - label:
+                id: lbl_offline_title
+                text: "Wi-Fi perdu"
+                text_font: f27b
+                text_color: 0xFFFFFF
+                align: TOP_MID
+                y: 200
+            - label:
+                id: lbl_offline_detail
+                text: ""
+                text_font: f17
+                text_color: 0xA8A8A8
+                text_align: CENTER
+                long_mode: WRAP
+                width: 400
+                align: TOP_MID
+                y: 246
+            - spinner:
+                align: TOP_MID
+                y: 360
+                width: 40
+                height: 40
+                spin_time: 1200ms
+                arc_length: 60deg
+                arc_width: 4
+                arc_color: 0xFFFFFF
+                indicator:
+                  arc_color: 0xFFFFFF
+                  arc_width: 4
+
+  pages:
+    - id: main_page
+      bg_color: 0x000000
+      scrollable: false
+      widgets:
+        - tileview:
+            id: tiles
+            x: 0
+            y: 0
+            width: 480
+            height: 480
+            bg_color: 0x000000
+            bg_opa: COVER
+            border_width: 0
+            scrollbar_mode: "OFF"
+            on_value:
+              - lambda: |-
+                  lv_obj_t *t = lv_tileview_get_tile_active(id(tiles));
+                  lv_obj_set_style_bg_opa(id(dot_0), t == id(tile_now) ? LV_OPA_COVER : LV_OPA_40, 0);
+                  lv_obj_set_style_bg_opa(id(dot_1), t == id(tile_radios) ? LV_OPA_COVER : LV_OPA_40, 0);
+                  lv_obj_set_style_bg_opa(id(dot_2), t == id(tile_settings) ? LV_OPA_COVER : LV_OPA_40, 0);
+            tiles:
+              # ================================================= Écran 1 : En cours
+              - id: tile_now
+                row: 0
+                column: 0
+                dir: HOR
+                widgets:
+                  - image:
+                      id: art_widget
+                      hidden: true
+                      src: blank_img
+                      align: CENTER
+                  # Logo de la station (sans pochette), centré au-dessus du bandeau
+                  - image:
+                      id: logo_widget
+                      hidden: true
+                      src: blank_img
+                      align: CENTER
+                      y: -75
+                  # Repli quand la station n'a pas de logo : son nom sur sa couleur
+                  - obj:
+                      id: art_fallback
+                      hidden: true
+                      x: 0
+                      y: 0
+                      width: 480
+                      height: 480
+                      radius: 0
+                      border_width: 0
+                      bg_color: 0x333333
+                      bg_opa: COVER
+                      scrollable: false
+                      clickable: false
+                      widgets:
+                        - label:
+                            id: lbl_art_name
+                            text: ""
+                            text_font: f44b
+                            text_color: 0xFFFFFF
+                            text_align: CENTER
+                            long_mode: WRAP
+                            width: 420
+                            align: CENTER
+                            y: -70
+                  # Zone de toucher au-dessus de l'image (relance à l'arrêt, sinon commandes)
+                  - obj:
+                      x: 0
+                      y: 0
+                      width: 480
+                      height: 330
+                      bg_opa: TRANSP
+                      border_width: 0
+                      radius: 0
+                      scrollable: false
+                      clickable: true
+                      on_click:
+                        - script.execute: tap_art
+                  - spinner:
+                      id: art_spinner
+                      hidden: true
+                      align: CENTER
+                      y: -80
+                      width: 64
+                      height: 64
+                      spin_time: 1s
+                      arc_length: 60deg
+                      arc_width: 6
+                      arc_color: 0x555555
+                      indicator:
+                        arc_color: 0xFFFFFF
+                        arc_width: 6
+                  # Bandeau bas
+                  - obj:
+                      x: 0
+                      y: 330
+                      width: 480
+                      height: 150
+                      radius: 0
+                      border_width: 0
+                      bg_color: 0x000000
+                      bg_opa: 74%
+                      clickable: false
+                      scrollable: false
+                  # Badge station
+                  - obj:
+                      id: badge_box
+                      hidden: true
+                      x: 18
+                      y: 320
+                      width: 142
+                      height: 142
+                      radius: 18
+                      border_width: 3
+                      border_color: 0xFFFFFF
+                      bg_color: 0x333333
+                      bg_opa: COVER
+                      pad_all: 0
+                      clip_corner: true
+                      clickable: false
+                      scrollable: false
+                      widgets:
+                        - image:
+                            id: badge_widget
+                            src: blank_img
+                            align: CENTER
+                        - label:
+                            id: lbl_badge_ini
+                            hidden: true
+                            text: ""
+                            text_font: f44b
+                            text_color: 0xFFFFFF
+                            align: CENTER
+                  # Textes
+                  - obj:
+                      id: info_col
+                      styles: plain
+                      x: 22
+                      y: 330
+                      width: 438
+                      height: 120
+                      clickable: false
+                      layout:
+                        pad_row: 2
+                        type: FLEX
+                        flex_flow: COLUMN
+                        flex_align_main: END
+                      widgets:
+                        - label:
+                            id: lbl_station
+                            text: "Radio"
+                            text_font: f27b
+                            text_color: 0xFFFFFF
+                            width: 100%
+                            long_mode: DOT
+                            height: 34   # une seule ligne, « … » au-delà
+                        - label:
+                            id: lbl_title
+                            text: ""
+                            text_font: f20
+                            text_color: 0xFFFFFF
+                            width: 100%
+                            long_mode: DOT
+                            height: 25   # une seule ligne, « … » au-delà
+                        - label:
+                            id: lbl_artist
+                            text: ""
+                            text_font: f17
+                            styles: dim_text
+                            width: 100%
+                            long_mode: DOT
+                            height: 22   # une seule ligne, « … » au-delà
+                        - obj:
+                            id: status_row
+                            styles: plain
+                            width: 100%
+                            height: 28
+                            layout:
+                              pad_column: 8
+                              type: FLEX
+                              flex_flow: ROW
+                              flex_align_cross: CENTER
+                            widgets:
+                              - obj:
+                                  id: live_dot
+                                  width: 10
+                                  height: 10
+                                  radius: 5
+                                  border_width: 0
+                                  bg_color: 0xFF4D4D
+                                  bg_opa: COVER
+                              - label:
+                                  id: lbl_pub
+                                  hidden: true
+                                  text: "Publicité"
+                                  text_font: f14
+                                  text_color: 0x1A1100
+                                  bg_color: 0xF0A020
+                                  bg_opa: COVER
+                                  radius: 6
+                                  pad_left: 10
+                                  pad_right: 10
+                                  pad_top: 3
+                                  pad_bottom: 3
+                              - label:
+                                  id: lbl_status
+                                  text: "En direct"
+                                  text_font: f14
+                                  styles: dim_text
+                        - obj:
+                            id: prog_box
+                            styles: plain
+                            hidden: true
+                            width: 100%
+                            height: 30
+                            widgets:
+                              - bar:
+                                  id: prog_bar
+                                  x: 0
+                                  y: 4
+                                  width: 100%
+                                  height: 6
+                                  min_value: 0
+                                  max_value: 100
+                                  bg_color: 0x555555
+                                  radius: 3
+                                  indicator:
+                                    bg_color: 0xFFFFFF
+                                    radius: 3
+                              - label: {id: lbl_time_pos, text: "0:00", text_font: f14, text_color: 0x8A8A8A, x: 0, y: 14}
+                              - label: {id: lbl_time_dur, text: "0:00", text_font: f14, text_color: 0x8A8A8A, align: TOP_RIGHT, y: 14}
+                  # Commandes au tap
+                  - obj:
+                      id: controls
+                      hidden: true
+                      x: 0
+                      y: 0
+                      width: 480
+                      height: 330
+                      radius: 0
+                      border_width: 0
+                      bg_color: 0x000000
+                      bg_opa: 45%
+                      scrollable: false
+                      on_click:
+                        - lvgl.widget.hide: controls
+                      layout:
+                        pad_column: 28
+                        type: FLEX
+                        flex_flow: ROW
+                        flex_align_main: CENTER
+                        flex_align_cross: CENTER
+                      widgets:
+                        - button:
+                            width: 84
+                            height: 84
+                            radius: 42
+                            bg_color: 0x000000
+                            bg_opa: 70%
+                            border_width: 2
+                            border_color: 0xFFFFFF
+                            border_opa: 60%
+                            shadow_width: 0
+                            on_click:
+                              - script.execute: show_controls
+                              - script.execute: {id: act_step, dir: -1}
+                            widgets:
+                              - label: {text: "\U000F04AE", text_font: icons56, text_color: 0xFFFFFF, align: CENTER}
+                        - button:
+                            width: 112
+                            height: 112
+                            radius: 56
+                            bg_color: 0xFFFFFF
+                            bg_opa: COVER
+                            border_width: 3
+                            border_color: 0x000000
+                            border_opa: 50%
+                            shadow_width: 0
+                            on_click:
+                              - script.execute: show_controls
+                              - script.execute: act_play_toggle
+                            widgets:
+                              - label:
+                                  id: lbl_play_icon
+                                  text: "\U000F03E4"
+                                  text_font: icons56
+                                  text_color: 0x000000
+                                  align: CENTER
+                        - button:
+                            width: 84
+                            height: 84
+                            radius: 42
+                            bg_color: 0x000000
+                            bg_opa: 70%
+                            border_width: 2
+                            border_color: 0xFFFFFF
+                            border_opa: 60%
+                            shadow_width: 0
+                            on_click:
+                              - script.execute: show_controls
+                              - script.execute: {id: act_step, dir: 1}
+                            widgets:
+                              - label: {text: "\U000F04AD", text_font: icons56, text_color: 0xFFFFFF, align: CENTER}
+
+              # ================================================= Écran 2 : Radios
+              - id: tile_radios
+                row: 0
+                column: 1
+                dir: HOR
+                widgets:
+                  - label: {text: "Radios", text_font: f27b, text_color: 0xFFFFFF, x: 22, y: 20}
+                  - label: {id: lbl_radio_count, text: "", text_font: f17, styles: dim_text, align: TOP_RIGHT, x: -22, y: 28}
+                  - obj:
+                      id: page_nav
+                      hidden: true
+                      styles: plain
+                      align: TOP_RIGHT
+                      x: -14
+                      y: 14
+                      width: 150
+                      height: 44
+                      layout:
+                        pad_column: 6
+                        type: FLEX
+                        flex_flow: ROW
+                        flex_align_main: END
+                        flex_align_cross: CENTER
+                      widgets:
+                        - button:
+                            width: 44
+                            height: 44
+                            radius: 22
+                            bg_color: 0x2A2A2A
+                            shadow_width: 0
+                            on_click:
+                              - lambda: |-
+                                  const int pages = std::max<int>(1, (id(station_names).size() + 5) / 6);
+                                  id(radio_page) = (id(radio_page) + pages - 1) % pages;
+                              - script.execute: refresh_grid
+                            widgets:
+                              - label: {text: "\U000F0143", text_font: icons24, text_color: 0xFFFFFF, align: CENTER}
+                        - label: {id: lbl_page, text: "1/1", text_font: f17, styles: dim_text}
+                        - button:
+                            width: 44
+                            height: 44
+                            radius: 22
+                            bg_color: 0x2A2A2A
+                            shadow_width: 0
+                            on_click:
+                              - lambda: |-
+                                  const int pages = std::max<int>(1, (id(station_names).size() + 5) / 6);
+                                  id(radio_page) = (id(radio_page) + 1) % pages;
+                              - script.execute: refresh_grid
+                            widgets:
+                              - label: {text: "\U000F0140", text_font: icons24, text_color: 0xFFFFFF, align: CENTER}
+                  # 6 cases : 3 colonnes x 2 lignes, 136 x 140, écart 16 et 16
+                  - obj:
+                      id: cell_0
+                      styles: plain
+                      x: 20
+                      y: 76
+                      width: 136
+                      height: 140
+                      clickable: true
+                      on_click:
+                        - script.execute:
+                            id: act_select
+                            idx: !lambda "return id(radio_page) * 6 + 0;"
+                      widgets:
+                        - obj:
+                            id: lg_0
+                            x: 0
+                            y: 0
+                            width: 136
+                            height: 112
+                            radius: 14
+                            border_width: 0          # 4 si sélectionnée, à l'intérieur de la case
+                            border_color: 0x1DE9B6
+                            border_post: true        # bordure dessinée après le logo, donc visible par-dessus
+                            bg_color: 0x333333
+                            bg_opa: COVER
+                            pad_all: 0
+                            clip_corner: true
+                            clickable: false
+                            scrollable: false
+                            widgets:
+                              - image: {id: grid_w_0, src: blank_img, align: CENTER}
+                              - label: {id: ini_0, hidden: true, text: "", text_font: f19, text_color: 0xFFFFFF, text_align: CENTER, long_mode: WRAP, width: 120, align: CENTER}
+                              - label: {id: eq_0, hidden: true, text: "\U000F0EA2", text_font: icons24, text_color: 0x000000, bg_color: 0x1DE9B6, bg_opa: COVER, radius: 16, pad_all: 4, align: BOTTOM_RIGHT, x: -6, y: -6}
+                        - label: {id: nm_0, text: "", text_font: f17, styles: dim_text, x: 0, y: 118, width: 136, text_align: CENTER, long_mode: DOT}
+                  - obj:
+                      id: cell_1
+                      styles: plain
+                      x: 172
+                      y: 76
+                      width: 136
+                      height: 140
+                      clickable: true
+                      on_click:
+                        - script.execute:
+                            id: act_select
+                            idx: !lambda "return id(radio_page) * 6 + 1;"
+                      widgets:
+                        - obj:
+                            id: lg_1
+                            x: 0
+                            y: 0
+                            width: 136
+                            height: 112
+                            radius: 14
+                            border_width: 0          # 4 si sélectionnée, à l'intérieur de la case
+                            border_color: 0x1DE9B6
+                            border_post: true        # bordure dessinée après le logo, donc visible par-dessus
+                            bg_color: 0x333333
+                            bg_opa: COVER
+                            pad_all: 0
+                            clip_corner: true
+                            clickable: false
+                            scrollable: false
+                            widgets:
+                              - image: {id: grid_w_1, src: blank_img, align: CENTER}
+                              - label: {id: ini_1, hidden: true, text: "", text_font: f19, text_color: 0xFFFFFF, text_align: CENTER, long_mode: WRAP, width: 120, align: CENTER}
+                              - label: {id: eq_1, hidden: true, text: "\U000F0EA2", text_font: icons24, text_color: 0x000000, bg_color: 0x1DE9B6, bg_opa: COVER, radius: 16, pad_all: 4, align: BOTTOM_RIGHT, x: -6, y: -6}
+                        - label: {id: nm_1, text: "", text_font: f17, styles: dim_text, x: 0, y: 118, width: 136, text_align: CENTER, long_mode: DOT}
+                  - obj:
+                      id: cell_2
+                      styles: plain
+                      x: 324
+                      y: 76
+                      width: 136
+                      height: 140
+                      clickable: true
+                      on_click:
+                        - script.execute:
+                            id: act_select
+                            idx: !lambda "return id(radio_page) * 6 + 2;"
+                      widgets:
+                        - obj:
+                            id: lg_2
+                            x: 0
+                            y: 0
+                            width: 136
+                            height: 112
+                            radius: 14
+                            border_width: 0          # 4 si sélectionnée, à l'intérieur de la case
+                            border_color: 0x1DE9B6
+                            border_post: true        # bordure dessinée après le logo, donc visible par-dessus
+                            bg_color: 0x333333
+                            bg_opa: COVER
+                            pad_all: 0
+                            clip_corner: true
+                            clickable: false
+                            scrollable: false
+                            widgets:
+                              - image: {id: grid_w_2, src: blank_img, align: CENTER}
+                              - label: {id: ini_2, hidden: true, text: "", text_font: f19, text_color: 0xFFFFFF, text_align: CENTER, long_mode: WRAP, width: 120, align: CENTER}
+                              - label: {id: eq_2, hidden: true, text: "\U000F0EA2", text_font: icons24, text_color: 0x000000, bg_color: 0x1DE9B6, bg_opa: COVER, radius: 16, pad_all: 4, align: BOTTOM_RIGHT, x: -6, y: -6}
+                        - label: {id: nm_2, text: "", text_font: f17, styles: dim_text, x: 0, y: 118, width: 136, text_align: CENTER, long_mode: DOT}
+                  - obj:
+                      id: cell_3
+                      styles: plain
+                      x: 20
+                      y: 232
+                      width: 136
+                      height: 140
+                      clickable: true
+                      on_click:
+                        - script.execute:
+                            id: act_select
+                            idx: !lambda "return id(radio_page) * 6 + 3;"
+                      widgets:
+                        - obj:
+                            id: lg_3
+                            x: 0
+                            y: 0
+                            width: 136
+                            height: 112
+                            radius: 14
+                            border_width: 0          # 4 si sélectionnée, à l'intérieur de la case
+                            border_color: 0x1DE9B6
+                            border_post: true        # bordure dessinée après le logo, donc visible par-dessus
+                            bg_color: 0x333333
+                            bg_opa: COVER
+                            pad_all: 0
+                            clip_corner: true
+                            clickable: false
+                            scrollable: false
+                            widgets:
+                              - image: {id: grid_w_3, src: blank_img, align: CENTER}
+                              - label: {id: ini_3, hidden: true, text: "", text_font: f19, text_color: 0xFFFFFF, text_align: CENTER, long_mode: WRAP, width: 120, align: CENTER}
+                              - label: {id: eq_3, hidden: true, text: "\U000F0EA2", text_font: icons24, text_color: 0x000000, bg_color: 0x1DE9B6, bg_opa: COVER, radius: 16, pad_all: 4, align: BOTTOM_RIGHT, x: -6, y: -6}
+                        - label: {id: nm_3, text: "", text_font: f17, styles: dim_text, x: 0, y: 118, width: 136, text_align: CENTER, long_mode: DOT}
+                  - obj:
+                      id: cell_4
+                      styles: plain
+                      x: 172
+                      y: 232
+                      width: 136
+                      height: 140
+                      clickable: true
+                      on_click:
+                        - script.execute:
+                            id: act_select
+                            idx: !lambda "return id(radio_page) * 6 + 4;"
+                      widgets:
+                        - obj:
+                            id: lg_4
+                            x: 0
+                            y: 0
+                            width: 136
+                            height: 112
+                            radius: 14
+                            border_width: 0          # 4 si sélectionnée, à l'intérieur de la case
+                            border_color: 0x1DE9B6
+                            border_post: true        # bordure dessinée après le logo, donc visible par-dessus
+                            bg_color: 0x333333
+                            bg_opa: COVER
+                            pad_all: 0
+                            clip_corner: true
+                            clickable: false
+                            scrollable: false
+                            widgets:
+                              - image: {id: grid_w_4, src: blank_img, align: CENTER}
+                              - label: {id: ini_4, hidden: true, text: "", text_font: f19, text_color: 0xFFFFFF, text_align: CENTER, long_mode: WRAP, width: 120, align: CENTER}
+                              - label: {id: eq_4, hidden: true, text: "\U000F0EA2", text_font: icons24, text_color: 0x000000, bg_color: 0x1DE9B6, bg_opa: COVER, radius: 16, pad_all: 4, align: BOTTOM_RIGHT, x: -6, y: -6}
+                        - label: {id: nm_4, text: "", text_font: f17, styles: dim_text, x: 0, y: 118, width: 136, text_align: CENTER, long_mode: DOT}
+                  - obj:
+                      id: cell_5
+                      styles: plain
+                      x: 324
+                      y: 232
+                      width: 136
+                      height: 140
+                      clickable: true
+                      on_click:
+                        - script.execute:
+                            id: act_select
+                            idx: !lambda "return id(radio_page) * 6 + 5;"
+                      widgets:
+                        - obj:
+                            id: lg_5
+                            x: 0
+                            y: 0
+                            width: 136
+                            height: 112
+                            radius: 14
+                            border_width: 0          # 4 si sélectionnée, à l'intérieur de la case
+                            border_color: 0x1DE9B6
+                            border_post: true        # bordure dessinée après le logo, donc visible par-dessus
+                            bg_color: 0x333333
+                            bg_opa: COVER
+                            pad_all: 0
+                            clip_corner: true
+                            clickable: false
+                            scrollable: false
+                            widgets:
+                              - image: {id: grid_w_5, src: blank_img, align: CENTER}
+                              - label: {id: ini_5, hidden: true, text: "", text_font: f19, text_color: 0xFFFFFF, text_align: CENTER, long_mode: WRAP, width: 120, align: CENTER}
+                              - label: {id: eq_5, hidden: true, text: "\U000F0EA2", text_font: icons24, text_color: 0x000000, bg_color: 0x1DE9B6, bg_opa: COVER, radius: 16, pad_all: 4, align: BOTTOM_RIGHT, x: -6, y: -6}
+                        - label: {id: nm_5, text: "", text_font: f17, styles: dim_text, x: 0, y: 118, width: 136, text_align: CENTER, long_mode: DOT}
+
+              # ================================================= Écran 3 : Réglages
+              - id: tile_settings
+                row: 0
+                column: 2
+                dir: HOR
+                widgets:
+                  - label: {text: "Réglages", text_font: f27b, text_color: 0xFFFFFF, x: 28, y: 22}
+                  # Volume
+                  - label: {text: "\U000F057E", text_font: icons24, text_color: 0xFFFFFF, x: 28, y: 76}
+                  - label: {text: "Volume", text_font: f19, text_color: 0xFFFFFF, x: 62, y: 78}
+                  - label: {id: lbl_vol_value, text: "– %", text_font: f19, text_color: 0xFFFFFF, align: TOP_RIGHT, x: -28, y: 78}
+                  - slider:
+                      id: vol_slider
+                      x: 40
+                      y: 116
+                      width: 400
+                      height: 10
+                      min_value: 2
+                      max_value: 70
+                      value: 30
+                      styles: slider_style
+                      indicator:
+                        bg_color: 0x1DE9B6
+                        radius: 5
+                        disabled:
+                          bg_color: 0x5A5A5A
+                      knob:
+                        bg_color: 0xFFFFFF
+                        pad_all: 9
+                        disabled:
+                          bg_color: 0x8A8A8A
+                      on_release:
+                        - script.execute:
+                            id: act_volume
+                            pct: !lambda return (int) x;
+                  - label: {id: lbl_vol_hint, text: "Les 2 HomePod du salon · de 2 à 70 %", text_font: f14, text_color: 0x8A8A8A, x: 28, y: 138}
+                  # Luminosité
+                  - label: {text: "\U000F00DF", text_font: icons24, text_color: 0xFFFFFF, x: 28, y: 180}
+                  - label: {text: "Luminosité", text_font: f19, text_color: 0xFFFFFF, x: 62, y: 182}
+                  - label: {id: lbl_bright_value, text: "100 %", text_font: f19, text_color: 0xFFFFFF, align: TOP_RIGHT, x: -28, y: 182}
+                  - slider:
+                      id: bright_slider
+                      x: 40
+                      y: 220
+                      width: 400
+                      height: 10
+                      min_value: 10
+                      max_value: 100
+                      value: 100
+                      styles: slider_style
+                      indicator:
+                        bg_color: 0x1DE9B6
+                        radius: 5
+                      knob:
+                        bg_color: 0xFFFFFF
+                        pad_all: 9
+                      on_value:
+                        - lvgl.label.update:
+                            id: lbl_bright_value
+                            text: !lambda return std::to_string((int) x) + " %";
+                      on_release:
+                        - lambda: id(brightness_pct) = (int) x;
+                        - script.execute: wake
+                  # Veille à l'arrêt
+                  - label: {text: "\U000F04B2", text_font: icons24, text_color: 0xFFFFFF, x: 28, y: 262}
+                  - label: {text: "Veille à l'arrêt", text_font: f19, text_color: 0xFFFFFF, x: 62, y: 264}
+                  - obj:
+                      x: 28
+                      y: 298
+                      width: 424
+                      height: 46
+                      radius: 10
+                      border_width: 0
+                      bg_color: 0xFFFFFF
+                      bg_opa: 10%
+                      pad_all: 5
+                      scrollable: false
+                      layout:
+                        pad_column: 4
+                        type: FLEX
+                        flex_flow: ROW
+                        flex_align_cross: CENTER
+                      widgets:
+                        - button:
+                            id: sleep_btn_0
+                            width: 99
+                            height: 36
+                            radius: 7
+                            bg_opa: TRANSP
+                            shadow_width: 0
+                            checked:
+                              bg_color: 0xFFFFFF
+                              bg_opa: COVER
+                            on_click:
+                              - lambda: id(sleep_minutes) = 1;
+                              - script.execute: refresh_sleep_buttons
+                              - script.execute: wake
+                            widgets:
+                              - label:
+                                  id: sleep_lbl_0
+                                  text: "1 min"
+                                  text_font: f17
+                                  align: CENTER
+                        - button:
+                            id: sleep_btn_1
+                            width: 99
+                            height: 36
+                            radius: 7
+                            bg_opa: TRANSP
+                            shadow_width: 0
+                            checked:
+                              bg_color: 0xFFFFFF
+                              bg_opa: COVER
+                            on_click:
+                              - lambda: id(sleep_minutes) = 5;
+                              - script.execute: refresh_sleep_buttons
+                              - script.execute: wake
+                            widgets:
+                              - label:
+                                  id: sleep_lbl_1
+                                  text: "5 min"
+                                  text_font: f17
+                                  align: CENTER
+                        - button:
+                            id: sleep_btn_2
+                            width: 99
+                            height: 36
+                            radius: 7
+                            bg_opa: TRANSP
+                            shadow_width: 0
+                            checked:
+                              bg_color: 0xFFFFFF
+                              bg_opa: COVER
+                            on_click:
+                              - lambda: id(sleep_minutes) = 15;
+                              - script.execute: refresh_sleep_buttons
+                              - script.execute: wake
+                            widgets:
+                              - label:
+                                  id: sleep_lbl_2
+                                  text: "15 min"
+                                  text_font: f17
+                                  align: CENTER
+                        - button:
+                            id: sleep_btn_3
+                            width: 99
+                            height: 36
+                            radius: 7
+                            bg_opa: TRANSP
+                            shadow_width: 0
+                            checked:
+                              bg_color: 0xFFFFFF
+                              bg_opa: COVER
+                            on_click:
+                              - lambda: id(sleep_minutes) = 0;
+                              - script.execute: refresh_sleep_buttons
+                              - script.execute: wake
+                            widgets:
+                              - label:
+                                  id: sleep_lbl_3
+                                  text: "Jamais"
+                                  text_font: f17
+                                  align: CENTER
+                  # Pied
+                  - obj: {x: 28, y: 380, width: 424, height: 1, border_width: 0, radius: 0, bg_color: 0xFFFFFF, bg_opa: 12%}
+                  - label: {text: "${media_player}", text_font: f17, text_color: 0x8A8A8A, x: 28, y: 396}
+                  - label: {id: lbl_info_ip, text: "", text_font: f17, text_color: 0x8A8A8A, align: TOP_RIGHT, x: -62, y: 396}
+                  - label: {id: lbl_info_wifi, text: "\U000F091F", text_font: icons24, text_color: 0xFFFFFF, align: TOP_RIGHT, x: -28, y: 393}
+
+script:
+  # Tap sur l'image : à l'arrêt, relance la station (comme annoncé par « tap pour relancer »),
+  # sinon affiche les commandes.
+  - id: tap_art
+    then:
+      - if:
+          condition:
+            lambda: |-
+              const std::string st = id(ha_state).state;
+              return st != "playing" && st != "buffering" && !id(loading);
+          then:
+            - script.execute: act_play_toggle
+      - script.execute: show_controls
+
+  - id: show_controls
+    mode: restart
+    then:
+      - lvgl.label.update:
+          id: lbl_play_icon
+          text: !lambda 'return std::string(id(ha_state).state == "playing" ? "\U000F04DB" : "\U000F040A");'
+      - lvgl.widget.show: controls
+      - delay: 4s
+      - lvgl.widget.hide: controls
+
+  - id: refresh_sleep_buttons
+    then:
+      - lambda: |-
+          lv_obj_t *btns[4] = {id(sleep_btn_0), id(sleep_btn_1), id(sleep_btn_2), id(sleep_btn_3)};
+          lv_obj_t *lbls[4] = {id(sleep_lbl_0), id(sleep_lbl_1), id(sleep_lbl_2), id(sleep_lbl_3)};
+          const int values[4] = {1, 5, 15, 0};
+          for (int i = 0; i < 4; i++) {
+            const bool on = id(sleep_minutes) == values[i];
+            if (on) lv_obj_add_state(btns[i], LV_STATE_CHECKED); else lv_obj_remove_state(btns[i], LV_STATE_CHECKED);
+            lv_obj_set_style_text_color(lbls[i], lv_color_hex(on ? 0x000000 : 0xA8A8A8), 0);
+          }
+          lv_slider_set_value(id(bright_slider), id(brightness_pct), LV_ANIM_OFF);
+          lv_label_set_text(id(lbl_bright_value), (std::to_string(id(brightness_pct)) + " %").c_str());

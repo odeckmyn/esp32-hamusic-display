@@ -1,0 +1,432 @@
+"""Suivi du lecteur et commandes : le cœur de l'intégration."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import timedelta
+from pathlib import Path
+import hashlib
+import json
+import logging
+import time
+from typing import Any
+
+from homeassistant.components.media_player import MediaPlayerEntityFeature
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import ATTR_ENTITY_ID, ATTR_SUPPORTED_FEATURES, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, State, callback
+from homeassistant.helpers.event import (
+    async_call_later,
+    async_track_state_change_event,
+    async_track_time_interval,
+)
+from homeassistant.util import dt as dt_util
+
+from .const import (
+    CONF_LOGOS_DIR,
+    CONF_PLAY_SCRIPT,
+    CONF_PLAYER,
+    CONF_PREROLL,
+    CONF_PRESETS,
+    CONF_RADIO_FRANCE,
+    CONF_VOLUME_MAX,
+    CONF_VOLUME_MIN,
+    CONF_VOLUME_PLAYERS,
+    DEFAULT_LOGOS_DIR,
+    DEFAULT_RADIO_FRANCE,
+    DEFAULT_VOLUME_MAX,
+    DEFAULT_VOLUME_MIN,
+    DOMAIN,
+    LOADING_TIMEOUT,
+)
+from .images import BADGE, LOGO, TILE, ImageStore
+from .providers import CoverSearch, LiveMeta, fetch_livemeta, parse_station_ids
+from .display import DOC_VERSION, NowPlaying, PlayerSnapshot, Station, build_now, presets_items
+
+_LOGGER = logging.getLogger(__name__)
+
+LAUNCH_FAILED = "Station injoignable"
+
+
+def _float(value: Any) -> float | None:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _timestamp(value: Any) -> float | None:
+    if value is None:
+        return None
+    if hasattr(value, "timestamp"):
+        return value.timestamp()
+    parsed = dt_util.parse_datetime(str(value))
+    return parsed.timestamp() if parsed else None
+
+
+@dataclass
+class _Launch:
+    """Lancement en cours : ce que jouait le lecteur au moment de la demande."""
+
+    content_id: str
+    title: str
+    was_playing: bool
+
+
+class HamusicEngine:
+    """Lit le lecteur et la liste des stations, publie les deux documents, exécute les actions."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self.hass = hass
+        conf = {**entry.data, **entry.options}
+        self.player: str = conf[CONF_PLAYER]
+        self.volume_players: list[str] = conf.get(CONF_VOLUME_PLAYERS) or [self.player]
+        self.presets_entity: str = conf[CONF_PRESETS]
+        self.play_script: str = conf[CONF_PLAY_SCRIPT]
+        self.preroll: str | None = conf.get(CONF_PREROLL) or None
+        self.volume_min: float = conf.get(CONF_VOLUME_MIN, DEFAULT_VOLUME_MIN)
+        self.volume_max: float = conf.get(CONF_VOLUME_MAX, DEFAULT_VOLUME_MAX)
+        self.logos_dir = Path(hass.config.path(conf.get(CONF_LOGOS_DIR) or DEFAULT_LOGOS_DIR))
+        self.images = ImageStore(hass, Path(hass.config.path(DOMAIN, "cache")))
+        # Contenu de stations.json : nom -> {"logo": fichier, "bg": …, "placeholder_title": …}
+        self._station_meta: dict[str, dict] = {}
+        # Sources externes
+        self.radio_france = parse_station_ids(conf.get(CONF_RADIO_FRANCE, DEFAULT_RADIO_FRANCE))
+        self.covers = CoverSearch(hass)
+        self._live: tuple[str, LiveMeta] | None = None      # (station, métadonnées) de la source dédiée
+        self._live_station = ""                             # station suivie par la source dédiée
+        self._live_cancel: CALLBACK_TYPE | None = None
+        self._meta_mtime: float | None = None
+
+        self.stations: list[Station] = []
+        self.now: NowPlaying = build_now(PlayerSnapshot())
+        # Documents publiés (JSON), et leur révision
+        self.now_doc = ""
+        self.now_rev = 0
+        self._now_content = ""
+        self.presets_doc = ""
+        self.presets_rev = ""
+
+        self._launch: _Launch | None = None
+        self._error = ""
+        self._cancel_timeout: CALLBACK_TYPE | None = None
+        self._listeners: list[Callable[[], None]] = []
+        self._unsubs: list[CALLBACK_TYPE] = []
+
+    # ------------------------------------------------------------------ cycle de vie
+    @callback
+    def async_start(self) -> None:
+        watched = [self.player, self.presets_entity]
+        if self.preroll:
+            watched.append(self.preroll)
+        self._unsubs.append(async_track_state_change_event(self.hass, watched, self._on_change))
+        self._unsubs.append(async_track_time_interval(self.hass, self._periodic, timedelta(minutes=10)))
+        self._refresh()
+        self.hass.async_create_background_task(self._load_station_meta(), f"{DOMAIN} stations")
+
+    @callback
+    def async_stop(self) -> None:
+        for unsub in self._unsubs:
+            unsub()
+        self._unsubs.clear()
+        self._end_launch()
+        self._stop_live()
+
+    @callback
+    def add_listener(self, update: Callable[[], None]) -> CALLBACK_TYPE:
+        self._listeners.append(update)
+        return lambda: self._listeners.remove(update)
+
+    # ------------------------------------------------------------------ lecture de HA
+    def _get(self, entity_id: str | None) -> State | None:
+        return self.hass.states.get(entity_id) if entity_id else None
+
+    def _attr(self, entity_id: str | None, name: str) -> Any:
+        state = self._get(entity_id)
+        return state.attributes.get(name) if state else None
+
+    def _state(self, entity_id: str | None) -> str:
+        state = self._get(entity_id)
+        if state is None or state.state == STATE_UNKNOWN:
+            return ""
+        return state.state
+
+    def _read_stations(self) -> list[Station]:
+        names = self._attr(self.presets_entity, "options") or []
+        stations = []
+        for name in names:
+            meta = self._station_meta.get(name, {})
+            st = Station(name, bg=str(meta.get("bg") or ""), placeholder_title=str(meta.get("placeholder_title") or ""))
+            logo_file = meta.get("logo")
+            if logo_file:
+                bg = st.colors()[0]
+                source = self.logos_dir / Path(str(logo_file)).name
+                st.logo = self._station_image(source, LOGO, bg)
+                st.badge = self._station_image(source, BADGE, bg)
+                st.tile = self._station_image(source, TILE, bg)
+            stations.append(st)
+        return stations
+
+    def _station_image(self, source: Path, size: int, bg: str) -> str:
+        """Adresse d'un logo prêt, ou "" (préparation lancée, le document sera republié)."""
+        key = (str(source), size, bg, self._meta_mtime)
+        url = self.images.lookup(key)
+        if url is None:
+            self.images.request(key, lambda: self.images.make_logo(source, size, bg), self._refresh)
+        return url or ""
+
+    # ------------------------------------------------------------------ stations.json (synchro actuelle des logos)
+    async def _load_station_meta(self) -> None:
+        path = self.logos_dir / "stations.json"
+
+        def _read() -> tuple[float | None, dict]:
+            try:
+                mtime = path.stat().st_mtime
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                return None, {}
+            return mtime, {s["name"]: s for s in data.get("stations", []) if isinstance(s, dict) and s.get("name")}
+
+        mtime, meta = await self.hass.async_add_executor_job(_read)
+        if mtime != self._meta_mtime or meta != self._station_meta:
+            self._meta_mtime, self._station_meta = mtime, meta
+            self._refresh()
+
+    async def _periodic(self, _now: Any) -> None:
+        await self._load_station_meta()
+        keep = {url.rsplit("/", 1)[-1] for url in (self.now.cover, self.now.logo, self.now.badge) if url}
+        keep |= {url.rsplit("/", 1)[-1] for s in self.stations for url in (s.logo, s.badge, s.tile) if url}
+        await self.images.async_prune(keep)
+
+    def snapshot(self) -> PlayerSnapshot:
+        player = self._get(self.player)
+        state = self._state(self.player) or "off"
+        features = int(self._attr(self.player, ATTR_SUPPORTED_FEATURES) or 0)
+        preroll = self._get(self.preroll)
+        ad_volume = _float(preroll.state) if preroll else None
+        return PlayerSnapshot(
+            state=state,
+            title=self._attr(self.player, "media_title") or "",
+            artist=self._attr(self.player, "media_artist") or "",
+            album=self._attr(self.player, "media_album_name") or "",
+            picture=self._attr(self.player, "entity_picture") or "",
+            duration=_float(self._attr(self.player, "media_duration")),
+            position=_float(self._attr(self.player, "media_position")),
+            position_at=_timestamp(self._attr(self.player, "media_position_updated_at")),
+            volume=_float(self._attr(self.player, "volume_level")),
+            station=self._state(self.presets_entity),
+            stations=self.stations,
+            ad_volume=ad_volume,
+            ad_since=preroll.last_changed.timestamp() if preroll and ad_volume else None,
+            loading=self._launch is not None,
+            error=self._error,
+            can_next_track=bool(features & MediaPlayerEntityFeature.NEXT_TRACK),
+            can_prev_track=bool(features & MediaPlayerEntityFeature.PREVIOUS_TRACK),
+            can_volume=player is not None and bool(features & MediaPlayerEntityFeature.VOLUME_SET),
+            volume_min=self.volume_min,
+            volume_max=self.volume_max,
+            **self._live_fields(),
+        )
+
+    def _live_fields(self) -> dict[str, str]:
+        """Métadonnées de la source dédiée, seulement si elles concernent la station en cours."""
+        station = self._state(self.presets_entity)
+        if self._live is None or self._live[0] != station:
+            return {}
+        meta = self._live[1]
+        return {"extra_title": meta.title, "extra_artist": meta.artist, "extra_cover": meta.cover}
+
+    # ------------------------------------------------------------------ calcul et publication
+    @callback
+    def _on_change(self, event: Event) -> None:
+        entity_id = event.data.get("entity_id")
+        if entity_id == self.player:
+            self._check_launch()
+        elif entity_id == self.presets_entity:
+            # Liste modifiée : la synchro des logos va réécrire stations.json, on le relira
+            self.hass.async_create_background_task(self._load_station_meta(), f"{DOMAIN} stations")
+        self._refresh()
+
+    @callback
+    def _refresh(self) -> None:
+        self.stations = self._read_stations()
+        items = json.dumps(presets_items(self.stations), ensure_ascii=False, separators=(",", ":"))
+        rev = hashlib.sha1(items.encode()).hexdigest()[:10]
+        changed = False
+        if rev != self.presets_rev:
+            self.presets_rev = rev
+            self.presets_doc = f'{{"v":{DOC_VERSION},"rev":"{rev}","items":{items}}}'
+            changed = True
+
+        self._follow_live()
+        self.now = build_now(self.snapshot())
+        # Pas de pochette fournie : recherche par artiste et titre (iTunes, puis Deezer)
+        if not self.now.cover and self._cover_allowed():
+            artist, title = self.now.artist, self.now.title
+            found = self.covers.lookup(artist, title)
+            if found is None:
+                self.covers.request(artist, title, self._refresh)
+            elif found:
+                self.now.cover = found
+        # Pochette : publiée seulement quand elle est prête ; le logo reste affiché en attendant
+        if self.now.cover:
+            source = self.now.cover
+            key = ("cover", source)
+            ready = self.images.lookup(key)
+            if ready is None:
+                self.images.request(key, lambda: self.images.make_cover(source), self._refresh)
+            self.now.cover = ready or ""
+        content = json.dumps(self.now.content(), ensure_ascii=False, separators=(",", ":"))
+        if content != self._now_content:
+            self._now_content = content
+            self.now_rev += 1
+            self.now_doc = json.dumps(
+                {"v": DOC_VERSION, "rev": self.now_rev, **self.now.content()}, ensure_ascii=False, separators=(",", ":")
+            )
+            changed = True
+
+        if changed:
+            for update in list(self._listeners):
+                update()
+
+    def _cover_allowed(self) -> bool:
+        """Morceau identifié qui joue, hors pub : une recherche de pochette a du sens."""
+        now = self.now
+        return now.state in ("playing", "buffering") and not now.ad and bool(now.artist) and bool(now.title)
+
+    # ------------------------------------------------------------------ source dédiée (Radio France)
+    @callback
+    def _follow_live(self) -> None:
+        """Suit la station en cours si elle a une source dédiée et que le lecteur joue."""
+        station = self._state(self.presets_entity)
+        active = self._state(self.player) in ("playing", "buffering") or self._launch is not None
+        station_id = self.radio_france.get(Station(station).id) if station and active else None
+        target = station if station_id is not None else ""
+        if target == self._live_station:
+            return
+        self._stop_live()
+        self._live_station = target
+        if station_id is not None:
+            self.hass.async_create_background_task(self._poll_live(station, station_id), "hamusic livemeta")
+
+    @callback
+    def _stop_live(self) -> None:
+        if self._live_cancel:
+            self._live_cancel()
+            self._live_cancel = None
+        self._live_station = ""
+
+    async def _poll_live(self, station: str, station_id: int) -> None:
+        delay = 60.0
+        try:
+            meta = await fetch_livemeta(self.hass, station_id)
+        except Exception as err:  # noqa: BLE001 - réseau ou réponse inattendue : on réessaiera
+            _LOGGER.debug("livemeta %s : %s", station_id, err)
+            meta = None
+        else:
+            if meta is not None and meta.end:
+                # Redemander juste après la fin prévue du morceau
+                delay = min(90.0, max(10.0, meta.end - time.time() + 3))
+        if self._live_station != station:
+            return  # réponse en retard : la station a changé entre-temps
+        if meta is not None:
+            self._live = (station, meta)
+        elif self._live and self._live[0] == station:
+            self._live = None
+        self._live_cancel = async_call_later(
+            self.hass, delay, lambda _now: self.hass.async_create_background_task(
+                self._poll_live(station, station_id), "hamusic livemeta")
+        )
+        self._refresh()
+
+    # ------------------------------------------------------------------ lancement d'une station
+    @callback
+    def _start_launch(self) -> None:
+        self._end_launch()
+        self._error = ""
+        self._launch = _Launch(
+            content_id=str(self._attr(self.player, "media_content_id") or ""),
+            title=str(self._attr(self.player, "media_title") or ""),
+            was_playing=self._state(self.player) == "playing",
+        )
+        self._cancel_timeout = async_call_later(self.hass, LOADING_TIMEOUT, self._launch_timeout)
+
+    @callback
+    def _end_launch(self) -> None:
+        self._launch = None
+        if self._cancel_timeout:
+            self._cancel_timeout()
+            self._cancel_timeout = None
+
+    @callback
+    def _check_launch(self) -> None:
+        """Le lancement est confirmé quand le lecteur joue un nouveau contenu."""
+        launch = self._launch
+        if launch is None or self._state(self.player) != "playing":
+            return
+        content_id = str(self._attr(self.player, "media_content_id") or "")
+        title = str(self._attr(self.player, "media_title") or "")
+        if not launch.was_playing or content_id != launch.content_id or title != launch.title:
+            self._end_launch()
+
+    @callback
+    def _launch_timeout(self, _now: Any) -> None:
+        self._cancel_timeout = None
+        self._launch = None
+        if self._state(self.player) != "playing":
+            self._error = LAUNCH_FAILED
+            _LOGGER.warning("Lancement de « %s » sans réponse après %.0f s", self._state(self.presets_entity),
+                            LOADING_TIMEOUT)
+        self._refresh()
+
+    # ------------------------------------------------------------------ actions
+    async def _call(self, domain: str, service: str, data: dict) -> None:
+        _LOGGER.debug("Action %s.%s %s", domain, service, data)
+        await self.hass.services.async_call(domain, service, data, blocking=True)
+
+    async def _launch_selected(self) -> None:
+        self._start_launch()
+        self._refresh()
+        await self._call("script", "turn_on", {ATTR_ENTITY_ID: self.play_script})
+
+    async def play_pause(self) -> None:
+        state = self._state(self.player)
+        if self._launch is not None:
+            self._end_launch()
+            await self._call("media_player", "media_stop", {ATTR_ENTITY_ID: self.player})
+        elif self.now.kind == "track" and state == "playing":
+            await self._call("media_player", "media_pause", {ATTR_ENTITY_ID: self.player})
+        elif self.now.kind == "track" and state == "paused":
+            await self._call("media_player", "media_play", {ATTR_ENTITY_ID: self.player})
+        elif state in ("playing", "buffering"):
+            await self._call("media_player", "media_stop", {ATTR_ENTITY_ID: self.player})
+        else:
+            await self._launch_selected()
+            return
+        self._refresh()
+
+    async def step(self, direction: int) -> None:
+        if self.now.kind == "track":
+            service = "media_next_track" if direction > 0 else "media_previous_track"
+            await self._call("media_player", service, {ATTR_ENTITY_ID: self.player})
+            return
+        service = "select_next" if direction > 0 else "select_previous"
+        domain = self.presets_entity.split(".", 1)[0]
+        await self._call(domain, service, {ATTR_ENTITY_ID: self.presets_entity, "cycle": True})
+        await self._launch_selected()
+
+    async def play_preset(self, preset_id: str) -> None:
+        station = next((s for s in self.stations if s.id == preset_id), None)
+        if station is None:
+            _LOGGER.warning("Station « %s » inconnue", preset_id)
+            return
+        domain = self.presets_entity.split(".", 1)[0]
+        await self._call(domain, "select_option", {ATTR_ENTITY_ID: self.presets_entity, "option": station.name})
+        await self._launch_selected()
+
+    async def set_volume(self, level: float) -> None:
+        level = max(self.volume_min, min(self.volume_max, level))
+        await self._call(
+            "media_player", "volume_set", {ATTR_ENTITY_ID: self.volume_players, "volume_level": round(level, 2)}
+        )

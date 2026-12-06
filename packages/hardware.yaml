@@ -1,0 +1,82 @@
+# Matériel du Seeed SenseCAP Indicator D1 (côté ESP32-S3 uniquement, le RP2040 n'est pas utilisé).
+# Brochage : https://devices.esphome.io/devices/seeed-sensecap/
+# L'écran utilise le préréglage mipi_rgb "SEEED-INDICATOR-D1" (ST7701S, CS sur l'expandeur, broche 4).
+
+esp32:
+  variant: esp32s3
+  flash_size: 8MB
+  cpu_frequency: 240MHz
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_ESP32S3_DATA_CACHE_64KB: y
+      CONFIG_SPIRAM_FETCH_INSTRUCTIONS: y
+      CONFIG_SPIRAM_RODATA: y
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+  hardware_uart: UART0
+
+i2c:
+  id: bus_a
+  sda: GPIO39
+  scl: GPIO40
+  scan: false
+
+spi:
+  id: lcd_spi
+  clk_pin: GPIO41
+  mosi_pin: GPIO48
+  miso_pin: GPIO47
+
+# PCA9535 : CS (4) et reset (5) de l'écran, interruption (6) et reset (7) du tactile
+pca9554:
+  - id: io_expander
+    device: PCA9535
+    address: 0x20
+
+display:
+  - platform: mipi_rgb
+    model: SEEED-INDICATOR-D1
+    id: lcd
+    spi_id: lcd_spi
+    update_interval: never
+    auto_clear_enabled: false
+
+touchscreen:
+  - platform: ft5x06
+    id: touch
+    i2c_id: bus_a
+    display: lcd
+    transform:
+      mirror_x: true
+      mirror_y: true
+    on_touch:
+      - script.execute: wake
+
+output:
+  - platform: ledc
+    id: backlight_pwm
+    pin:
+      number: GPIO45
+      ignore_strapping_warning: true
+    frequency: 1000Hz
+
+light:
+  - platform: monochromatic
+    id: backlight
+    name: "Rétroéclairage"
+    output: backlight_pwm
+    restore_mode: ALWAYS_ON
+    default_transition_length: 400ms
+
+binary_sensor:
+  - platform: gpio
+    id: user_button
+    name: "Bouton"
+    pin:
+      number: GPIO38
+      inverted: true

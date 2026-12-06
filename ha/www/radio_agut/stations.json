@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "stations": [
+    { "name": "FIP",          "logo": "fip.png",          "bg": "#E2007A" },
+    { "name": "Radio Meuh",   "logo": "radio_meuh.png",   "bg": "#FFFFFF", "placeholder_title": "Radiomeuh.com" },
+    { "name": "Le Mellotron", "logo": "le_mellotron.png", "bg": "#000000" },
+    { "name": "Groove Salad", "logo": "groove_salad.png", "bg": "#1E3A10" },
+    { "name": "dublab",       "logo": "dublab.png",       "bg": "#FFFFFF" },
+    { "name": "NTS 1",        "logo": "nts_1.png",        "bg": "#000000" }
+  ]
+}

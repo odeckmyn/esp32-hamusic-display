@@ -1,0 +1,815 @@
+# Données Home Assistant, liste des stations, images téléchargées, actions et logique d'affichage.
+# Tout passe par l'API native ESPHome : abonnements aux entités, appels d'actions HA.
+# Prérequis HA : "Autoriser l'appareil à effectuer des actions Home Assistant" dans l'intégration ESPHome.
+
+esphome:
+  includes:
+    - include/radio.h
+  on_boot:
+    priority: -100
+    then:
+      - script.execute: refresh_now
+      - script.execute: refresh_grid
+      - script.execute: refresh_sleep_buttons
+      - script.execute: wake
+
+http_request:
+  id: http
+  verify_ssl: false
+  timeout: 8s
+
+time:
+  - platform: homeassistant
+    id: ha_time
+
+globals:
+  - id: station_names          # options de l'input_select, dans l'ordre
+    type: std::vector<std::string>
+  - id: station_logo           # nom -> fichier logo (stations.json)
+    type: std::map<std::string, std::string>
+  - id: station_bg             # nom -> couleur de fond du logo (stations.json)
+    type: std::map<std::string, uint32_t>
+  - id: station_placeholder    # nom -> titre d'attente à masquer (stations.json)
+    type: std::map<std::string, std::string>
+  - id: stations_rev           # révision des logos, changée par HA à chaque synchronisation
+    type: std::string
+  - id: current_station
+    type: std::string
+  - id: art_url
+    type: std::string
+  - id: badge_url
+    type: std::string
+  # URL en cours ou dernière téléchargée, et succès de ce téléchargement.
+  # Une image ne se télécharge qu'une à la fois : une demande faite pendant un téléchargement
+  # est reprise à la fin (refresh_now relancé depuis on_download_finished / on_error).
+  - id: art_started
+    type: std::string
+  - id: art_ok
+    type: bool
+    initial_value: "false"
+  - id: img_retry              # millis() après lequel retenter une image en échec (art, logo, badge ; 0 = rien)
+    type: std::array<uint32_t, 3>
+  - id: art_shown              # la pochette est la couche affichée
+    type: bool
+    initial_value: "false"
+  - id: logo_want              # logo de la station, affiché en 300 x 300 au-dessus du bandeau
+    type: std::string
+  - id: logo_started
+    type: std::string
+  - id: logo_ok
+    type: bool
+    initial_value: "false"
+  - id: badge_started
+    type: std::string
+  - id: badge_ok
+    type: bool
+    initial_value: "false"
+  - id: loading
+    type: bool
+    initial_value: "false"
+  - id: volume_seen
+    type: bool
+    initial_value: "false"
+  - id: radio_page
+    type: int
+    initial_value: "0"
+  - id: grid_urls              # URL demandée pour chacun des 6 emplacements de la grille
+    type: std::array<std::string, 6>
+  - id: brightness_pct
+    type: int
+    restore_value: true
+    initial_value: "100"
+  - id: sleep_minutes          # 0 = jamais
+    type: int
+    restore_value: true
+    initial_value: "5"
+
+# ---------------------------------------------------------------- images téléchargées
+image:
+  - platform: file
+    file: images/blank.png
+    id: blank_img
+    type: RGB565
+
+  # Pochette en plein cadre
+  - platform: online_image
+    id: art_img
+    url: "${assets_url}/fip.png"
+    format: AUTO
+    type: RGB565
+    resize: 480x480
+    double_buffer: true   # l'image affichée reste visible pendant le téléchargement de la suivante
+    placeholder: blank_img
+    on_download_finished:
+      - lvgl.image.update:
+          id: art_widget
+          src: art_img
+      - lambda: |-
+          id(art_ok) = true;
+          id(img_retry)[0] = 0;
+          ESP_LOGI("radio", "Pochette chargée : %s", id(art_started).c_str());
+      - script.execute: refresh_now
+    on_error:
+      - lambda: |-
+          id(art_ok) = false;
+          id(img_retry)[0] = millis() + 10000;
+          ESP_LOGW("radio", "Pochette : échec (%s), nouvel essai dans 10 s", id(art_started).c_str());
+      - script.execute: refresh_now
+
+  # Logo de la station sans pochette : 300 x 300 au-dessus du bandeau.
+  # Téléchargé à cette taille : LVGL ne sait pas réduire une image RGB565 à l'affichage.
+  - platform: online_image
+    id: logo_img
+    url: "${assets_url}/fip.png"
+    format: PNG
+    type: RGB565
+    resize: 300x300
+    double_buffer: true
+    placeholder: blank_img
+    on_download_finished:
+      - lvgl.image.update:
+          id: logo_widget
+          src: logo_img
+      - lambda: |-
+          id(logo_ok) = true;
+          id(img_retry)[1] = 0;
+      - script.execute: refresh_now
+    on_error:
+      - lambda: |-
+          id(logo_ok) = false;
+          id(img_retry)[1] = millis() + 10000;
+          ESP_LOGW("radio", "Logo : échec (%s), nouvel essai dans 10 s", id(logo_started).c_str());
+      - script.execute: refresh_now
+
+  # Logo de la station dans le badge
+  - platform: online_image
+    id: badge_img
+    url: "${assets_url}/fip.png"
+    format: PNG
+    type: RGB565
+    resize: 120x120
+    double_buffer: true
+    placeholder: blank_img
+    on_download_finished:
+      - lvgl.image.update:
+          id: badge_widget
+          src: badge_img
+      - lambda: |-
+          id(badge_ok) = true;
+          id(img_retry)[2] = 0;
+      - script.execute: refresh_now
+    on_error:
+      - lambda: |-
+          id(badge_ok) = false;
+          id(img_retry)[2] = millis() + 10000;
+      - script.execute: refresh_now
+
+  # 6 emplacements de la grille des radios, chargés l'un après l'autre
+  - platform: online_image
+    id: grid_img_0
+    url: "${assets_url}/fip.png"
+    format: PNG
+    type: RGB565
+    resize: 112x112
+    placeholder: blank_img
+    on_download_finished:
+      - lvgl.image.update: {id: grid_w_0, src: grid_img_0}
+      - lambda: lv_obj_set_hidden(id(grid_w_0), false); lv_obj_set_hidden(id(ini_0), true);
+      - script.execute: grid_load_next
+    on_error:
+      - lambda: lv_obj_set_hidden(id(ini_0), false); lv_obj_set_hidden(id(grid_w_0), true);
+      - script.execute: grid_load_next
+  - platform: online_image
+    id: grid_img_1
+    url: "${assets_url}/fip.png"
+    format: PNG
+    type: RGB565
+    resize: 112x112
+    placeholder: blank_img
+    on_download_finished:
+      - lvgl.image.update: {id: grid_w_1, src: grid_img_1}
+      - lambda: lv_obj_set_hidden(id(grid_w_1), false); lv_obj_set_hidden(id(ini_1), true);
+      - script.execute: grid_load_next
+    on_error:
+      - lambda: lv_obj_set_hidden(id(ini_1), false); lv_obj_set_hidden(id(grid_w_1), true);
+      - script.execute: grid_load_next
+  - platform: online_image
+    id: grid_img_2
+    url: "${assets_url}/fip.png"
+    format: PNG
+    type: RGB565
+    resize: 112x112
+    placeholder: blank_img
+    on_download_finished:
+      - lvgl.image.update: {id: grid_w_2, src: grid_img_2}
+      - lambda: lv_obj_set_hidden(id(grid_w_2), false); lv_obj_set_hidden(id(ini_2), true);
+      - script.execute: grid_load_next
+    on_error:
+      - lambda: lv_obj_set_hidden(id(ini_2), false); lv_obj_set_hidden(id(grid_w_2), true);
+      - script.execute: grid_load_next
+  - platform: online_image
+    id: grid_img_3
+    url: "${assets_url}/fip.png"
+    format: PNG
+    type: RGB565
+    resize: 112x112
+    placeholder: blank_img
+    on_download_finished:
+      - lvgl.image.update: {id: grid_w_3, src: grid_img_3}
+      - lambda: lv_obj_set_hidden(id(grid_w_3), false); lv_obj_set_hidden(id(ini_3), true);
+      - script.execute: grid_load_next
+    on_error:
+      - lambda: lv_obj_set_hidden(id(ini_3), false); lv_obj_set_hidden(id(grid_w_3), true);
+      - script.execute: grid_load_next
+  - platform: online_image
+    id: grid_img_4
+    url: "${assets_url}/fip.png"
+    format: PNG
+    type: RGB565
+    resize: 112x112
+    placeholder: blank_img
+    on_download_finished:
+      - lvgl.image.update: {id: grid_w_4, src: grid_img_4}
+      - lambda: lv_obj_set_hidden(id(grid_w_4), false); lv_obj_set_hidden(id(ini_4), true);
+      - script.execute: grid_load_next
+    on_error:
+      - lambda: lv_obj_set_hidden(id(ini_4), false); lv_obj_set_hidden(id(grid_w_4), true);
+      - script.execute: grid_load_next
+  - platform: online_image
+    id: grid_img_5
+    url: "${assets_url}/fip.png"
+    format: PNG
+    type: RGB565
+    resize: 112x112
+    placeholder: blank_img
+    on_download_finished:
+      - lvgl.image.update: {id: grid_w_5, src: grid_img_5}
+      - lambda: lv_obj_set_hidden(id(grid_w_5), false); lv_obj_set_hidden(id(ini_5), true);
+      - script.execute: grid_load_next
+    on_error:
+      - lambda: lv_obj_set_hidden(id(ini_5), false); lv_obj_set_hidden(id(grid_w_5), true);
+      - script.execute: grid_load_next
+
+# ---------------------------------------------------------------- entités suivies
+text_sensor:
+  - platform: homeassistant
+    id: ha_station
+    entity_id: ${radio_select}
+    internal: true
+    on_value:
+      - lambda: |-
+          const bool changed = !id(current_station).empty() && x != id(current_station);
+          id(current_station) = x;
+          if (changed) id(loading) = true;
+      - script.execute: refresh_now
+      - script.execute: refresh_grid_selection
+      - if:
+          condition:
+            lambda: return id(loading);
+          then:
+            - lvgl.tileview.select:
+                id: tiles
+                tile_id: tile_now
+                animated: true
+            - script.execute: loading_timeout
+            - script.execute: wake
+
+  - platform: homeassistant
+    id: ha_station_options
+    entity_id: ${radio_select}
+    attribute: options
+    internal: true
+    on_value:
+      - lambda: |-
+          id(station_names) = radio::parse_list(x);
+          const int pages = std::max<int>(1, (id(station_names).size() + 5) / 6);
+          if (id(radio_page) >= pages) id(radio_page) = 0;
+      - script.execute: fetch_stations
+      - script.execute: refresh_grid
+
+  # Révision des logos : HA la change après chaque synchronisation (voir ha/PROMPT_AGENT_LOGOS.md)
+  - platform: homeassistant
+    id: ha_stations_rev
+    entity_id: ${stations_rev}
+    internal: true
+    on_value:
+      - lambda: id(stations_rev) = x;
+      - script.execute: fetch_stations
+
+  - platform: homeassistant
+    id: ha_title
+    entity_id: ${media_player}
+    attribute: media_title
+    internal: true
+    on_value:
+      - lambda: if (id(loading) && !radio::clean(x).empty()) id(loading) = false;
+      - script.execute: refresh_now
+
+  - platform: homeassistant
+    id: ha_artist
+    entity_id: ${media_player}
+    attribute: media_artist
+    internal: true
+    on_value:
+      - script.execute: refresh_now
+
+  - platform: homeassistant
+    id: ha_picture
+    entity_id: ${media_player}
+    attribute: entity_picture
+    internal: true
+    on_value:
+      - script.execute: refresh_now
+
+  - platform: homeassistant
+    id: ha_state
+    entity_id: ${media_player}
+    internal: true
+    on_value:
+      - script.execute: refresh_now
+      - script.execute: wake
+
+  - platform: homeassistant
+    id: ha_pos_updated
+    entity_id: ${media_player}
+    attribute: media_position_updated_at
+    internal: true
+
+
+sensor:
+  - platform: homeassistant
+    id: ha_volume
+    entity_id: ${media_player}
+    attribute: volume_level
+    internal: true
+    on_value:
+      - script.execute: refresh_volume
+      - if:
+          condition:
+            lambda: |-
+              const bool show = id(volume_seen) && !(id(ha_preroll).state > 0);
+              id(volume_seen) = true;
+              return show;
+          then:
+            - script.execute: show_volume_toast
+            - script.execute: wake
+
+  - platform: homeassistant
+    id: ha_position
+    entity_id: ${media_player}
+    attribute: media_position
+    internal: true
+
+  - platform: homeassistant
+    id: ha_duration
+    entity_id: ${media_player}
+    attribute: media_duration
+    internal: true
+    on_value:
+      - script.execute: refresh_now
+
+  - platform: homeassistant
+    id: ha_preroll
+    entity_id: ${preroll_number}
+    internal: true
+    on_value:
+      - script.execute: refresh_now
+      - script.execute: refresh_volume
+
+interval:
+  # Progression interpolée (morceaux avec durée) et état de la connexion
+  - interval: 1s
+    then:
+      - lambda: |-
+          const float dur = id(ha_duration).state;
+          if (!std::isnan(dur) && dur > 0) {
+            double pos = id(ha_position).state;
+            if (std::isnan(pos)) pos = 0;
+            const double upd = radio::parse_iso(id(ha_pos_updated).state);
+            auto now = id(ha_time).now();
+            if (id(ha_state).state == "playing" && now.is_valid() && !std::isnan(upd))
+              pos += now.timestamp - upd;
+            pos = std::max(0.0, std::min<double>(pos, dur));
+            lv_bar_set_range(id(prog_bar), 0, (int) dur);
+            lv_bar_set_value(id(prog_bar), (int) pos, LV_ANIM_OFF);
+            lv_label_set_text(id(lbl_time_pos), radio::mmss(pos).c_str());
+            lv_label_set_text(id(lbl_time_dur), radio::mmss(dur).c_str());
+          }
+      - script.execute: refresh_connection
+      # Filet de sécurité : relance une image demandée pendant qu'une autre se téléchargeait
+      - if:
+          condition:
+            lambda: |-
+              auto pending = [](online_image::OnlineImage *img, const std::string &want, const std::string &started) {
+                return !want.empty() && want != started && !img->is_decoding();
+              };
+              // Échec : passé le délai, on oublie l'URL lancée pour que refresh_now la relance
+              auto retry = [](online_image::OnlineImage *img, std::string &started, uint32_t &at) {
+                if (at != 0 && (int32_t) (millis() - at) >= 0 && !img->is_decoding()) {
+                  at = 0;
+                  started.clear();
+                }
+              };
+              retry(id(art_img), id(art_started), id(img_retry)[0]);
+              retry(id(logo_img), id(logo_started), id(img_retry)[1]);
+              retry(id(badge_img), id(badge_started), id(img_retry)[2]);
+              return pending(id(art_img), id(art_url), id(art_started)) ||
+                     pending(id(logo_img), id(logo_want), id(logo_started)) ||
+                     pending(id(badge_img), id(badge_url), id(badge_started));
+          then:
+            - script.execute: refresh_now
+
+# ---------------------------------------------------------------- scripts
+script:
+  # Lecture de /local/radio_agut/stations.json (logos, fonds, titres d'attente)
+  - id: fetch_stations
+    mode: restart
+    then:
+      - http_request.get:
+          url: "${assets_url}/stations.json"
+          capture_response: true
+          max_response_buffer_size: 8kB
+          on_response:
+            then:
+              - lambda: |-
+                  if (response->status_code != 200) {
+                    ESP_LOGW("radio", "stations.json : HTTP %d", response->status_code);
+                    return;
+                  }
+                  json::parse_json(body, [](JsonObject root) -> bool {
+                    id(station_logo).clear();
+                    id(station_bg).clear();
+                    id(station_placeholder).clear();
+                    JsonArray list = root["stations"];
+                    for (JsonObject s : list) {
+                      std::string name = s["name"] | "";
+                      if (name.empty()) continue;
+                      std::string logo = s["logo"] | "";
+                      id(station_logo)[name] = logo;  // vide : pas de logo, tuile de repli
+                      std::string bg = s["bg"] | "";
+                      id(station_bg)[name] = radio::parse_color(bg, radio::name_color(name));
+                      std::string ph = s["placeholder_title"] | "";
+                      if (!ph.empty()) id(station_placeholder)[name] = ph;
+                    }
+                    return true;
+                  });
+              - script.execute: refresh_grid
+              - script.execute: refresh_now
+          on_error:
+            - logger.log:
+                level: WARN
+                format: "stations.json injoignable"
+
+  # Recalcule tout l'écran "En cours" à partir des entités suivies
+  - id: refresh_now
+    mode: queued
+    max_runs: 3
+    then:
+      - lambda: |-
+          auto show = [](lv_obj_t *o, bool v) {
+            if (v) lv_obj_set_hidden(o, false); else lv_obj_set_hidden(o, true);
+          };
+          auto logo_url = [](const std::string &st) -> std::string {
+            return radio::logo_url(id(station_logo), st, "${assets_url}", id(stations_rev));
+          };
+          // Lance le téléchargement d'une image si elle a changé (une à la fois par image ;
+          // une demande faite pendant un téléchargement est reprise à la fin, ou par le filet du 1 s).
+          auto fetch = [](online_image::OnlineImage *img, std::string &started, bool &ok, const std::string &want) {
+            if (want.empty() || want == started || img->is_decoding()) return;
+            started = want;
+            ok = false;
+            img->set_url(want);
+            img->update();
+          };
+          auto ready = [](online_image::OnlineImage *img, const std::string &started, bool ok, const std::string &want) {
+            return !want.empty() && want == started && ok && !img->is_decoding();
+          };
+          const std::string st = id(current_station);
+          const std::string state = id(ha_state).state;
+          std::string title = radio::clean(id(ha_title).state);
+          std::string artist = radio::clean(id(ha_artist).state);
+          if (radio::is_stream_name(title) || title == st) title.clear();  // pas un vrai titre
+          if (artist == st) artist.clear();                                 // « NTS 1 » comme artiste
+          if (title.size() <= 3 && artist.size() <= 3) { title.clear(); artist.clear(); }  // « y C » / « y J »
+          const float pre = id(ha_preroll).state;
+          const bool pub = !std::isnan(pre) && pre > 0.0f;
+          auto ph = id(station_placeholder).find(st);
+          const bool placeholder = ph != id(station_placeholder).end() && title == ph->second;
+          const bool hide_title = pub || placeholder;
+          if (hide_title) title.clear();
+          const float dur = id(ha_duration).state;
+          const bool library = !std::isnan(dur) && dur > 0;
+          const bool playing = state == "playing";
+          const bool is_loading = id(loading);
+          const bool stopped = !playing && !is_loading && state != "buffering";
+
+          // Textes
+          lv_label_set_text(id(lbl_station), library ? "Music Assistant" : (st.empty() ? "Radio" : st.c_str()));
+          std::string l2, l3;
+          if (is_loading) l2 = "Chargement…";
+          else if (pub) l2 = "Volume réduit · reprise sous 45 s";
+          else if (stopped) l2 = "Arrêté";
+          else if (!title.empty()) { l2 = title; l3 = artist; }
+          else l2 = "Pas de titre annoncé";
+          lv_label_set_text(id(lbl_title), l2.c_str());
+          lv_label_set_text(id(lbl_artist), l3.c_str());
+          show(id(lbl_artist), !l3.empty());
+
+          // Ligne d'état
+          const bool show_prog = library && !pub && !is_loading;
+          show(id(prog_box), show_prog);
+          show(id(status_row), !show_prog);
+          show(id(lbl_pub), pub);
+          show(id(live_dot), playing && !pub && !library);
+          show(id(art_spinner), is_loading);
+          const char *status = is_loading ? "Connexion au flux" : stopped ? "Arrêté · tap pour relancer" : pub ? "" : "En direct";
+          lv_label_set_text(id(lbl_status), status);
+          show(id(lbl_status), status[0] != '\0');
+
+          // Image : pochette en plein cadre ; sinon logo au-dessus du bandeau ; sinon nom de la station
+          const std::string pic = radio::clean(id(ha_picture).state);
+          const bool cover = !pic.empty() && !hide_title && !is_loading && !stopped;
+          const uint32_t color = st.empty() ? 0x333333 : radio::station_color(id(station_bg), st);
+          {
+            std::string want = cover ? radio::full_url("${ha_url}", pic) : std::string();
+            if (want != id(art_url))
+              ESP_LOGI("radio", "Pochette demandée : %s (image HA « %s »)", want.empty() ? "aucune" : want.c_str(), pic.c_str());
+            id(art_url) = want;
+          }
+          id(logo_want) = logo_url(st);
+          id(badge_url) = id(logo_want);
+          fetch(id(art_img), id(art_started), id(art_ok), id(art_url));
+          fetch(id(logo_img), id(logo_started), id(logo_ok), id(logo_want));
+          fetch(id(badge_img), id(badge_started), id(badge_ok), id(badge_url));
+          // Changement de pochette : l'ancienne reste affichée (double tampon) jusqu'à la nouvelle
+          const bool use_art = cover && (ready(id(art_img), id(art_started), id(art_ok), id(art_url)) ||
+                                         (id(art_shown) && id(art_img)->is_decoding()));
+          const bool use_logo = !use_art && ready(id(logo_img), id(logo_started), id(logo_ok), id(logo_want));
+          id(art_shown) = use_art;
+          show(id(art_widget), use_art);
+          show(id(logo_widget), use_logo);
+          show(id(art_fallback), !use_art && !use_logo);
+          lv_obj_set_style_bg_color(id(art_fallback), lv_color_hex(color), 0);
+          lv_label_set_text(id(lbl_art_name), st.empty() ? "Radio" : st.c_str());
+          lv_obj_set_style_text_color(id(lbl_art_name), lv_color_hex(radio::text_on(color)), 0);  // fond blanc (Radio Meuh)
+          lv_obj_set_style_text_color(id(lbl_badge_ini), lv_color_hex(radio::text_on(color)), 0);
+          lv_obj_set_style_bg_color(id(tile_now), lv_color_hex(use_art ? 0x000000 : color), 0);
+          lv_obj_set_style_bg_opa(id(tile_now), LV_OPA_COVER, 0);
+
+          // Badge station : seulement par-dessus une vraie pochette de radio
+          const bool badge = cover && !library && !st.empty();
+          show(id(badge_box), badge);
+          lv_obj_set_style_bg_color(id(badge_box), lv_color_hex(color), 0);
+          lv_label_set_text(id(lbl_badge_ini), radio::initials(st).c_str());
+          const bool badge_ready = ready(id(badge_img), id(badge_started), id(badge_ok), id(badge_url));
+          show(id(badge_widget), badge_ready);
+          show(id(lbl_badge_ini), !badge_ready);
+          const int x = badge ? 178 : 22;
+          lv_obj_set_x(id(info_col), x);
+          lv_obj_set_width(id(info_col), 480 - x - 20);
+
+  # Fin du "Chargement…" si aucun titre n'arrive (FIP n'en envoie jamais)
+  - id: loading_timeout
+    mode: restart
+    then:
+      - delay: 8s
+      - lambda: id(loading) = false;
+      - script.execute: refresh_now
+
+  # Curseur de volume des réglages (valeur mémorisée pendant une pub)
+  - id: refresh_volume
+    then:
+      - lambda: |-
+          const float pre = id(ha_preroll).state;
+          const bool pub = !std::isnan(pre) && pre > 0.0f;
+          float v = pub ? pre : id(ha_volume).state;
+          if (std::isnan(v)) return;
+          const int pct = (int) lroundf(v * 100.0f);
+          if (!lv_obj_has_state(id(vol_slider), LV_STATE_PRESSED))
+            lv_slider_set_value(id(vol_slider), pct, LV_ANIM_OFF);
+          lv_label_set_text(id(lbl_vol_value), (std::to_string(pct) + " %").c_str());
+          if (pub) lv_obj_add_state(id(vol_slider), LV_STATE_DISABLED);
+          else lv_obj_remove_state(id(vol_slider), LV_STATE_DISABLED);
+          lv_label_set_text(id(lbl_vol_hint), pub ? "Réglable après la pub (valeur mémorisée)" : "Les 2 HomePod du salon · de 2 à 70 %");
+          lv_obj_set_style_text_color(id(lbl_vol_hint), lv_color_hex(pub ? 0xF0A020 : 0x8A8A8A), 0);
+
+  - id: show_volume_toast
+    mode: restart
+    then:
+      - lambda: |-
+          const float v = id(ha_volume).state;
+          if (std::isnan(v)) return;
+          const int pct = (int) lroundf(v * 100.0f);
+          lv_label_set_text(id(lbl_toast_value), (std::to_string(pct) + " %").c_str());
+          lv_bar_set_value(id(toast_bar), pct, LV_ANIM_OFF);
+      - lvgl.widget.show: vol_toast
+      - delay: 2s
+      - lvgl.widget.hide: vol_toast
+
+  # Grille des radios : noms, fonds, station en cours, puis chargement des logos
+  - id: refresh_grid
+    then:
+      - lambda: |-
+          const auto &names = id(station_names);
+          const int n = names.size();
+          const int pages = std::max(1, (n + 5) / 6);
+          lv_obj_t *cells[6] = {id(cell_0), id(cell_1), id(cell_2), id(cell_3), id(cell_4), id(cell_5)};
+          lv_obj_t *tiles[6] = {id(lg_0), id(lg_1), id(lg_2), id(lg_3), id(lg_4), id(lg_5)};
+          lv_obj_t *labels[6] = {id(nm_0), id(nm_1), id(nm_2), id(nm_3), id(nm_4), id(nm_5)};
+          lv_obj_t *imgs[6] = {id(grid_w_0), id(grid_w_1), id(grid_w_2), id(grid_w_3), id(grid_w_4), id(grid_w_5)};
+          lv_obj_t *inis[6] = {id(ini_0), id(ini_1), id(ini_2), id(ini_3), id(ini_4), id(ini_5)};
+          for (int i = 0; i < 6; i++) {
+            const int idx = id(radio_page) * 6 + i;
+            if (idx >= n) { lv_obj_set_hidden(cells[i], true); continue; }
+            lv_obj_set_hidden(cells[i], false);
+            lv_label_set_text(labels[i], names[idx].c_str());
+            lv_label_set_text(inis[i], names[idx].c_str());
+            const uint32_t bg = radio::station_color(id(station_bg), names[idx]);
+            lv_obj_set_style_bg_color(tiles[i], lv_color_hex(bg), 0);
+            lv_obj_set_style_text_color(inis[i], lv_color_hex(radio::text_on(bg)), 0);
+            // Logo à (re)charger : le nom s'affiche en attendant, jamais l'ancien logo d'une autre station
+            const std::string url = radio::logo_url(id(station_logo), names[idx], "${assets_url}", id(stations_rev));
+            if (url.empty() || url != id(grid_urls)[i]) {
+              lv_obj_set_hidden(imgs[i], true);
+              lv_obj_set_hidden(inis[i], false);
+            }
+          }
+          if (pages > 1) {
+            lv_label_set_text(id(lbl_page), (std::to_string(id(radio_page) + 1) + "/" + std::to_string(pages)).c_str());
+            lv_obj_set_hidden(id(page_nav), false);
+            lv_obj_set_hidden(id(lbl_radio_count), true);
+          } else {
+            lv_label_set_text(id(lbl_radio_count), (std::to_string(n) + " stations").c_str());
+            lv_obj_set_hidden(id(page_nav), true);
+            lv_obj_set_hidden(id(lbl_radio_count), false);
+          }
+      - script.execute: refresh_grid_selection
+      - script.execute: grid_load_next
+
+  - id: refresh_grid_selection
+    then:
+      - lambda: |-
+          const auto &names = id(station_names);
+          lv_obj_t *tiles[6] = {id(lg_0), id(lg_1), id(lg_2), id(lg_3), id(lg_4), id(lg_5)};
+          lv_obj_t *eqs[6] = {id(eq_0), id(eq_1), id(eq_2), id(eq_3), id(eq_4), id(eq_5)};
+          lv_obj_t *labels[6] = {id(nm_0), id(nm_1), id(nm_2), id(nm_3), id(nm_4), id(nm_5)};
+          for (int i = 0; i < 6; i++) {
+            const int idx = id(radio_page) * 6 + i;
+            const bool on = idx < (int) names.size() && names[idx] == id(current_station);
+            lv_obj_set_style_border_width(tiles[i], on ? 4 : 0, 0);  // dessinée par-dessus le logo (border_post)
+            if (on) lv_obj_set_hidden(eqs[i], false); else lv_obj_set_hidden(eqs[i], true);
+            lv_obj_set_style_text_color(labels[i], lv_color_hex(on ? 0x1DE9B6 : 0xA8A8A8), 0);
+          }
+
+  # Télécharge le prochain logo de la grille dont l'URL a changé (un à la fois)
+  - id: grid_load_next
+    mode: queued
+    max_runs: 8
+    then:
+      - lambda: |-
+          online_image::OnlineImage *imgs[6] = {id(grid_img_0), id(grid_img_1), id(grid_img_2),
+                                                id(grid_img_3), id(grid_img_4), id(grid_img_5)};
+          const auto &names = id(station_names);
+          for (int i = 0; i < 6; i++) {
+            const int idx = id(radio_page) * 6 + i;
+            if (idx >= (int) names.size()) continue;
+            const std::string url = radio::logo_url(id(station_logo), names[idx], "${assets_url}", id(stations_rev));
+            if (id(grid_urls)[i] == url) continue;
+            id(grid_urls)[i] = url;
+            if (url.empty()) continue;  // pas de logo : la tuile garde le nom (refresh_grid)
+            imgs[i]->set_url(url);
+            imgs[i]->update();
+            return;  // le suivant part sur on_download_finished / on_error
+          }
+
+  # ------------------------------------------------------------ actions vers Home Assistant
+  # Même logique que le clic de la BILRESA : stop si ça joue, sinon lance la station courante
+  - id: act_play_toggle
+    then:
+      - logger.log:
+          level: INFO
+          format: "Action : lecture/arrêt (état actuel %s)"
+          args: ['id(ha_state).state.c_str()']
+      - if:
+          condition:
+            lambda: return id(ha_state).state == "playing";
+          then:
+            - homeassistant.action:
+                action: media_player.media_stop
+                data:
+                  entity_id: ${media_player}
+          else:
+            - homeassistant.action:
+                action: script.turn_on
+                data:
+                  entity_id: ${radio_script}
+
+  # Station précédente (-1) ou suivante (+1), en boucle, puis lancement
+  - id: act_step
+    parameters:
+      dir: int
+    then:
+      - logger.log:
+          level: INFO
+          format: "Action : station %s"
+          args: ['dir < 0 ? "précédente" : "suivante"']
+      - homeassistant.action:
+          action: !lambda 'return dir < 0 ? "input_select.select_previous" : "input_select.select_next";'
+          # Pas de "cycle" : ESPHome l'enverrait en texte ("true"), refusé par HA qui attend un booléen.
+          # La boucle est de toute façon le comportement par défaut de select_next / select_previous.
+          data:
+            entity_id: ${radio_select}
+      - delay: 300ms
+      - homeassistant.action:
+          action: script.turn_on
+          data:
+            entity_id: ${radio_script}
+
+  - id: act_select
+    parameters:
+      idx: int
+    then:
+      - logger.log:
+          level: INFO
+          format: "Action : choix de la station n°%d"
+          args: [idx]
+      - if:
+          condition:
+            lambda: return idx >= 0 && idx < (int) id(station_names).size();
+          then:
+            - homeassistant.action:
+                action: input_select.select_option
+                data:
+                  entity_id: ${radio_select}
+                  option: !lambda return id(station_names)[idx];
+            - delay: 300ms
+            - homeassistant.action:
+                action: script.turn_on
+                data:
+                  entity_id: ${radio_script}
+
+  # Volume des deux HomePod, borné comme la roulette
+  - id: act_volume
+    parameters:
+      pct: int
+    then:
+      - logger.log:
+          level: INFO
+          format: "Action : volume %d %%"
+          args: [pct]
+      - homeassistant.action:
+          action: media_player.volume_set
+          data:
+            entity_id: "${media_player}, ${media_player_2}"
+            volume_level: !lambda |-
+              const float v = std::max(${volume_min}f, std::min(${volume_max}f, pct / 100.0f));
+              return str_sprintf("%.2f", v);
+
+  # ------------------------------------------------------------ rétroéclairage
+  # Lecture : luminosité réglée. Arrêt : 20 %, puis extinction après le délai de veille.
+  - id: wake
+    mode: restart
+    then:
+      - if:
+          condition:
+            lambda: return id(ha_state).state == "playing" || id(loading);
+          then:
+            - lvgl.resume:
+            - light.turn_on:
+                id: backlight
+                brightness: !lambda return id(brightness_pct) / 100.0f;
+          else:
+            - lvgl.resume:
+            - light.turn_on:
+                id: backlight
+                brightness: !lambda return std::min(0.2f, id(brightness_pct) / 100.0f);
+            - if:
+                condition:
+                  lambda: return id(sleep_minutes) > 0;
+                then:
+                  - delay: !lambda return id(sleep_minutes) * 60000;
+                  - light.turn_off: backlight
+                  - lvgl.pause:
+
+  # Écran "Wi-Fi perdu" / "Home Assistant injoignable"
+  - id: refresh_connection
+    then:
+      - lambda: |-
+          #ifdef USE_WIFI
+          const bool wifi_ok = wifi::global_wifi_component->is_connected();
+          #else
+          const bool wifi_ok = true;  // simulateur : réseau de la machine hôte
+          #endif
+          const bool api_ok = api::global_api_server != nullptr && api::global_api_server->is_connected();
+          lv_obj_t *scr = id(offline_screen);
+          // 20 s de grâce au démarrage, le temps que le Wi-Fi et l'API se connectent
+          if ((wifi_ok && api_ok) || millis() < 20000) {
+            lv_obj_set_hidden(scr, true);
+            return;
+          }
+          lv_obj_set_hidden(scr, false);
+          lv_label_set_text(id(lbl_offline_icon), wifi_ok ? "\U000F07D0" : "\U000F092E");
+          lv_label_set_text(id(lbl_offline_title), wifi_ok ? "Home Assistant injoignable" : "Wi-Fi perdu");
+          lv_label_set_text(id(lbl_offline_detail), wifi_ok
+              ? "Le Wi-Fi fonctionne mais Home Assistant ne répond pas (${ha_url}). Nouvel essai automatique."
+              : "Reconnexion en cours. Si le réseau a changé, connectez un téléphone au Wi-Fi « SenseCAP Radio » pour en choisir un autre.");

@@ -1,0 +1,134 @@
+"""Images : mise au format, cache, vue HTTP, pochette publiée seulement quand elle est prête."""
+
+import io
+import json
+from pathlib import Path
+
+from PIL import Image
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.esp32_hamusic_display.const import DOMAIN
+from custom_components.esp32_hamusic_display.images import ImageError, render_cover, render_logo
+
+CONF = {
+    "player": "media_player.salon",
+    "presets": "input_select.radio_stations",
+    "play_script": "script.play_radio",
+    "volume_min": 0.02,
+    "volume_max": 0.7,
+}
+
+
+def png(size=(500, 300), color=(200, 30, 30, 255), mode="RGBA") -> bytes:
+    out = io.BytesIO()
+    Image.new(mode, size, color).save(out, "PNG")
+    return out.getvalue()
+
+
+def jpeg(size=(700, 500)) -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", size, (10, 120, 200)).save(out, "JPEG")
+    return out.getvalue()
+
+
+def test_render_cover():
+    img = Image.open(io.BytesIO(render_cover(jpeg())))
+    assert (img.format, img.size, img.mode) == ("JPEG", (480, 480), "RGB")
+    assert not img.info.get("progressive")
+
+
+def test_render_logo_opaque_on_bg():
+    img = Image.open(io.BytesIO(render_logo(png(color=(0, 0, 0, 0)), 120, "#E2007A")))
+    assert (img.format, img.size, img.mode) == ("PNG", (120, 120), "RGB")
+    assert img.getpixel((60, 60)) == (0xE2, 0x00, 0x7A)  # transparence posée sur le fond
+
+
+def test_invalid_image():
+    with pytest.raises(ImageError):
+        render_cover(b"pas une image")
+
+
+async def setup(hass, tmp_meta=True):
+    if tmp_meta:
+        folder = Path(hass.config.path("www/radio_logos"))
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "fip.png").write_bytes(png((480, 480), (226, 0, 122, 255)))
+        (folder / "stations.json").write_text(
+            json.dumps({"version": 1, "stations": [{"name": "FIP", "logo": "fip.png", "bg": "#E2007A"}]})
+        )
+    hass.states.async_set("input_select.radio_stations", "FIP", {"options": ["FIP", "Radio Meuh"]})
+    hass.states.async_set("media_player.salon", "playing", {"media_title": "fip-hifi.aac"})
+    entry = MockConfigEntry(domain=DOMAIN, data=CONF)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    return entry
+
+
+def doc(hass, entity="sensor.hamusic_now"):
+    return json.loads(hass.states.get(entity).attributes["doc"])
+
+
+async def test_station_logos(hass, hass_client_no_auth):
+    await setup(hass)
+    now = doc(hass)
+    assert now["logo"].startswith("/api/esp32_hamusic_display/img/") and now["logo"].endswith(".png")
+    assert now["badge"] and now["badge"] != now["logo"]
+    items = doc(hass, "sensor.hamusic_presets")["items"]
+    assert items[0]["tile"] and items[1]["tile"] == ""  # Radio Meuh : pas de logo
+
+    client = await hass_client_no_auth()
+    resp = await client.get(now["badge"])
+    assert resp.status == 200 and resp.headers["Content-Type"] == "image/png"
+    assert "immutable" in resp.headers["Cache-Control"]
+    assert Image.open(io.BytesIO(await resp.read())).size == (120, 120)
+    assert (await client.get("/api/esp32_hamusic_display/img/../../secrets.yaml")).status == 404
+    assert (await client.get("/api/esp32_hamusic_display/img/0123456789abcdef0123.jpg")).status == 404
+
+
+async def test_cover_published_when_ready(hass, aioclient_mock, hass_client_no_auth):
+    aioclient_mock.get("https://covers.example/a.jpg", content=jpeg(), headers={"Content-Type": "image/jpeg"})
+    await setup(hass)
+    hass.states.async_set(
+        "media_player.salon",
+        "playing",
+        {"media_title": "Dolce Vita", "media_artist": "Ryan Paris", "entity_picture": "https://covers.example/a.jpg"},
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    now = doc(hass)
+    assert now["cover"].endswith(".jpg") and now["title"] == "Dolce Vita"
+    client = await hass_client_no_auth()
+    resp = await client.get(now["cover"])
+    assert Image.open(io.BytesIO(await resp.read())).size == (480, 480)
+
+
+async def test_cover_failure_keeps_logo(hass, aioclient_mock):
+    aioclient_mock.get("https://covers.example/missing.jpg", status=404)
+    await setup(hass)
+    hass.states.async_set(
+        "media_player.salon",
+        "playing",
+        {"media_title": "Dolce Vita", "media_artist": "Ryan Paris", "entity_picture": "https://covers.example/missing.jpg"},
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    now = doc(hass)
+    assert now["cover"] == "" and now["logo"]
+    # Échec mémorisé : pas de nouvel essai immédiat
+    hass.states.async_set("media_player.salon", "playing", {"media_title": "Dolce Vita", "media_artist": "Ryan Paris",
+                                                           "entity_picture": "https://covers.example/missing.jpg",
+                                                           "volume_level": 0.5})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert sum("covers.example" in str(call[1]) for call in aioclient_mock.mock_calls) == 1
+
+
+async def test_late_cover_ignored(hass, aioclient_mock):
+    aioclient_mock.get("https://covers.example/a.jpg", content=jpeg(), headers={"Content-Type": "image/jpeg"})
+    await setup(hass)
+    hass.states.async_set("media_player.salon", "playing",
+                          {"media_title": "Song A", "media_artist": "X", "entity_picture": "https://covers.example/a.jpg"})
+    # Changement de morceau avant que la pochette soit prête
+    hass.states.async_set("media_player.salon", "playing", {"media_title": "Song B", "media_artist": "Y"})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    now = doc(hass)
+    assert now["title"] == "Song B" and now["cover"] == ""

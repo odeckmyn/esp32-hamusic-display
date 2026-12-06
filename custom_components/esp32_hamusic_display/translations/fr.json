@@ -1,0 +1,101 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "ESP32 HAMusic Display",
+        "data": {
+          "player": "Lecteur suivi",
+          "volume_players": "Lecteurs dont l'écran règle le volume",
+          "presets": "Liste des stations",
+          "play_script": "Script qui lance la station choisie",
+          "preroll": "Volume mémorisé pendant la pub d'entrée (facultatif)",
+          "volume_min": "Volume minimal",
+          "volume_max": "Volume maximal",
+          "logos_dir": "Dossier des logos et de stations.json (relatif à /config)",
+          "radio_france": "Stations Radio France : identifiant de station = numéro livemeta (ex. fip=7, france_inter=1)"
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Déjà configuré."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "ESP32 HAMusic Display",
+        "data": {
+          "player": "Lecteur suivi",
+          "volume_players": "Lecteurs dont l'écran règle le volume",
+          "presets": "Liste des stations",
+          "play_script": "Script qui lance la station choisie",
+          "preroll": "Volume mémorisé pendant la pub d'entrée (facultatif)",
+          "volume_min": "Volume minimal",
+          "volume_max": "Volume maximal",
+          "logos_dir": "Dossier des logos et de stations.json (relatif à /config)",
+          "radio_france": "Stations Radio France : identifiant de station = numéro livemeta (ex. fip=7, france_inter=1)"
+        }
+      }
+    }
+  },
+  "services": {
+    "play_pause": {
+      "name": "Lecture / arrêt",
+      "description": "En chargement : annule. Radio : arrêt ou relance. Morceau : pause ou reprise.",
+      "fields": {
+        "display": {
+          "name": "Écran",
+          "description": "Réservé pour plusieurs écrans (ignoré en v1)."
+        }
+      }
+    },
+    "next": {
+      "name": "Suivant",
+      "description": "Station suivante (radio) ou morceau suivant.",
+      "fields": {
+        "display": {
+          "name": "Écran",
+          "description": "Réservé pour plusieurs écrans (ignoré en v1)."
+        }
+      }
+    },
+    "previous": {
+      "name": "Précédent",
+      "description": "Station précédente (radio) ou morceau précédent.",
+      "fields": {
+        "display": {
+          "name": "Écran",
+          "description": "Réservé pour plusieurs écrans (ignoré en v1)."
+        }
+      }
+    },
+    "play_preset": {
+      "name": "Lancer une station",
+      "description": "Choisit et lance une station de la grille.",
+      "fields": {
+        "display": {
+          "name": "Écran",
+          "description": "Réservé pour plusieurs écrans (ignoré en v1)."
+        },
+        "id": {
+          "name": "Station",
+          "description": "Identifiant de la station (« fip », « radio_meuh »…)."
+        }
+      }
+    },
+    "set_volume": {
+      "name": "Volume",
+      "description": "Règle le volume, borné entre le minimum et le maximum configurés.",
+      "fields": {
+        "level": {
+          "name": "Niveau",
+          "description": "0 à 1."
+        },
+        "display": {
+          "name": "Écran",
+          "description": "Réservé pour plusieurs écrans (ignoré en v1)."
+        }
+      }
+    }
+  }
+}

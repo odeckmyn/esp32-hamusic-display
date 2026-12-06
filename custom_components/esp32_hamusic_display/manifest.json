@@ -1,0 +1,18 @@
+{
+  "domain": "esp32_hamusic_display",
+  "name": "ESP32 HAMusic Display",
+  "codeowners": [
+    "@odeckmyn"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "http"
+  ],
+  "documentation": "https://github.com/odeckmyn/esp32-hamusic-display",
+  "integration_type": "service",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/odeckmyn/esp32-hamusic-display/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}

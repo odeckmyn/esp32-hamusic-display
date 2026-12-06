@@ -1,0 +1,101 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "ESP32 HAMusic Display",
+        "data": {
+          "player": "Followed player",
+          "volume_players": "Players whose volume the display sets",
+          "presets": "Station list",
+          "play_script": "Script that starts the selected station",
+          "preroll": "Volume saved during the pre-roll ad (optional)",
+          "volume_min": "Minimum volume",
+          "volume_max": "Maximum volume",
+          "logos_dir": "Folder holding logos and stations.json (relative to /config)",
+          "radio_france": "Radio France stations: station id = livemeta number (e.g. fip=7, france_inter=1)"
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "ESP32 HAMusic Display",
+        "data": {
+          "player": "Followed player",
+          "volume_players": "Players whose volume the display sets",
+          "presets": "Station list",
+          "play_script": "Script that starts the selected station",
+          "preroll": "Volume saved during the pre-roll ad (optional)",
+          "volume_min": "Minimum volume",
+          "volume_max": "Maximum volume",
+          "logos_dir": "Folder holding logos and stations.json (relative to /config)",
+          "radio_france": "Radio France stations: station id = livemeta number (e.g. fip=7, france_inter=1)"
+        }
+      }
+    }
+  },
+  "services": {
+    "play_pause": {
+      "name": "Play / stop",
+      "description": "While loading: cancel. Radio: stop or restart. Track: pause or resume.",
+      "fields": {
+        "display": {
+          "name": "Display",
+          "description": "Reserved for several displays (ignored in v1)."
+        }
+      }
+    },
+    "next": {
+      "name": "Next",
+      "description": "Next station (radio) or next track.",
+      "fields": {
+        "display": {
+          "name": "Display",
+          "description": "Reserved for several displays (ignored in v1)."
+        }
+      }
+    },
+    "previous": {
+      "name": "Previous",
+      "description": "Previous station (radio) or previous track.",
+      "fields": {
+        "display": {
+          "name": "Display",
+          "description": "Reserved for several displays (ignored in v1)."
+        }
+      }
+    },
+    "play_preset": {
+      "name": "Play a station",
+      "description": "Selects and plays a station from the grid.",
+      "fields": {
+        "display": {
+          "name": "Display",
+          "description": "Reserved for several displays (ignored in v1)."
+        },
+        "id": {
+          "name": "Station",
+          "description": "Station id (\"fip\", \"radio_meuh\"…)."
+        }
+      }
+    },
+    "set_volume": {
+      "name": "Volume",
+      "description": "Sets the volume, clamped to the configured range.",
+      "fields": {
+        "level": {
+          "name": "Level",
+          "description": "0 to 1."
+        },
+        "display": {
+          "name": "Display",
+          "description": "Reserved for several displays (ignored in v1)."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,125 @@
+# ESP32 HAMusic Display
+
+A 480×480 touch screen that shows what is playing in Home Assistant: cover art, station logo, title, artist,
+progress, plus a grid of radio presets and a volume control.
+
+The repository holds two parts:
+
+- **`custom_components/esp32_hamusic_display`**: a Home Assistant integration (installable with HACS). It prepares
+  everything the screen needs. It follows a media player such as Music Assistant, cleans up the metadata, fetches
+  external sources (Radio France live metadata, cover search on iTunes and Deezer), resizes images and runs the
+  commands.
+- **ESPHome firmware** for a Seeed **SenseCAP Indicator D1** (ESP32-S3, 480×480 RGB panel, LVGL). It only displays
+  what Home Assistant sends and forwards touch gestures.
+
+```
+ Music Assistant ─┐                  ┌─ Radio France (FIP…)
+ other players  ──┼─► HA integration ◄┼─ iTunes / Deezer (covers)
+                  │                  └─ station logos
+                  │
+     display contract: 2 entities (JSON documents) + 5 actions + prepared images
+                  │
+           ESPHome screen (display only)
+```
+
+> **Status (December 2026).** The integration works and is tested (contract v1, images, Radio France and cover
+> search). The firmware is being rewritten to use the integration (phase 4 of
+> [PLAN_INTEGRATION.md](PLAN_INTEGRATION.md)). Until then, the firmware in this repository still reads Home Assistant
+> entities directly. Neither part has been validated on the real device yet.
+
+## Home Assistant integration
+
+### Install
+
+With HACS: **HACS → ⋮ → Custom repositories**, add `https://github.com/odeckmyn/esp32-hamusic-display` as an
+**Integration**, then download *ESP32 HAMusic Display* and restart Home Assistant.
+
+Manual: copy `custom_components/esp32_hamusic_display/` to `/config/custom_components/` and restart.
+
+Then **Settings → Devices & services → Add integration → ESP32 HAMusic Display**:
+
+| Option | Meaning |
+|---|---|
+| Followed player | The `media_player` to display (e.g. a Music Assistant player) |
+| Volume players | Players whose volume the screen sets (defaults to the followed player) |
+| Station list | An `input_select` (or `select`) whose options are the radio presets |
+| Play script | A script that starts the selected station |
+| Pre-roll | Optional `input_number`. When it is > 0, a pre-roll ad is playing |
+| Logos folder | Folder (relative to `/config`) holding `stations.json` and the station logos |
+| Radio France stations | Station id = livemeta number, e.g. `fip=7, france_inter=1` |
+| Volume min / max | Range the screen may set |
+
+### What it provides
+
+- **`sensor.hamusic_now`**: its single attribute `doc` is a JSON document holding everything the screen shows: state,
+  context, title, artist, status line, live and ad flags, image URLs, colors, progress, volume and available commands.
+  The document is only republished when its content changes.
+- **`sensor.hamusic_presets`**: the preset grid as a JSON document (`id`, `name`, tile image, colors).
+- **Actions**: `esp32_hamusic_display.play_pause`, `next`, `previous`, `play_preset` (`id`) and `set_volume`
+  (`level`).
+- **Images**: served at `/api/esp32_hamusic_display/img/<hash>.jpg|png`, already sized for their slot. Covers are
+  480×480 JPEG, logos are PNG at 300, 120 and 112 px. URLs are content hashes, and a cover is only published once it is
+  ready, so the station logo stays on screen until then.
+
+The full contract is in [PLAN_INTEGRATION.md](PLAN_INTEGRATION.md).
+
+## Firmware (ESPHome)
+
+```bash
+uv venv --python 3.13 .venv
+```
+
+```bash
+uv pip install --python .venv/bin/python esphome==2026.11.2
+```
+
+```bash
+cp secrets.yaml.example secrets.yaml
+```
+
+Fill in `secrets.yaml`: Wi-Fi, fallback access point password, API key (`openssl rand -base64 32`), OTA password and the
+Home Assistant URL. Then build:
+
+```bash
+.venv/bin/esphome compile sensecap-radio.yaml
+```
+
+After adopting the device in Home Assistant, enable **"Allow the device to perform Home Assistant actions"** in its
+ESPHome options. Without it, the screen displays but touch commands do nothing.
+
+### Simulator
+
+The same UI runs in a 480×480 desktop window (SDL), with the mouse as finger:
+
+```bash
+brew install sdl2
+```
+
+```bash
+.venv/bin/esphome run sensecap-radio-sim.yaml
+```
+
+Colors, touch, backlight and memory can only be checked on the device.
+
+## Development
+
+```bash
+uv venv -p 3.14 .venv-ha
+```
+
+```bash
+VIRTUAL_ENV=.venv-ha uv pip install pytest-homeassistant-custom-component
+```
+
+```bash
+.venv-ha/bin/python -m pytest -q
+```
+
+Tests mock every external service. On each push, GitHub Actions runs `hassfest`, the HACS validation and the tests.
+
+Detailed documents: [SPEC.md](SPEC.md) (screen behavior), [PLAN_INTEGRATION.md](PLAN_INTEGRATION.md) (integration plan
+and contract) and [docs/](docs/) (design review). The mockups are in [mockups/index.html](mockups/index.html).
+
+## License
+
+[GPL-3.0](LICENSE).

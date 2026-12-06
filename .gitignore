@@ -1,0 +1,6 @@
+secrets.yaml
+.esphome/
+.venv/
+__pycache__/
+.DS_Store
+.venv-ha/

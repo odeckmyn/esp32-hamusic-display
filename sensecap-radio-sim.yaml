@@ -1,0 +1,73 @@
+# Simulateur sur la machine de développement (macOS/Linux) : même interface et même logique
+# que l'appareil, dans une fenêtre SDL de 480 x 480. La souris remplace le doigt.
+# Prérequis : brew install sdl2
+# Lancement : .venv/bin/esphome run sensecap-radio-sim.yaml
+# Pour le relier à Home Assistant : Paramètres > Appareils et services > Ajouter > ESPHome,
+# hôte = IP de cette machine (IP Tailscale si HA est sur un autre site), port 6053.
+
+substitutions:
+  name: sensecap-radio-sim
+  friendly_name: "Écran radio (simulateur)"
+  # HA sur un autre site : adresse joignable depuis la machine du simulateur (Tailscale par exemple).
+  ha_url: !secret sim_ha_url
+  media_player: media_player.salon
+  media_player_2: media_player.salon_2
+  radio_select: input_select.radio_agut
+  radio_script: script.radio_agut_lancer
+  preroll_number: input_number.radio_agut_volume_avant_pre_roll
+  stations_rev: input_text.radio_agut_stations_rev   # changée par HA après chaque synchro des logos
+  assets_url: !secret sim_ha_assets_url
+  volume_min: "0.02"
+  volume_max: "0.70"
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  min_version: 2026.11.0
+
+host:
+
+logger:
+  level: DEBUG
+
+api:
+  reboot_timeout: 0s   # sans HA connecté, ne pas quitter au bout de 15 min
+
+display:
+  - platform: sdl
+    id: lcd
+    auto_clear_enabled: false
+    update_interval: never
+    show_test_card: false
+    dimensions:
+      width: 480
+      height: 480
+
+touchscreen:
+  - platform: sdl
+    id: touch
+    sdl_id: lcd
+    on_touch:
+      - script.execute: wake
+
+# Rétroéclairage fictif : la luminosité demandée s'affiche dans les logs
+output:
+  - platform: template
+    id: backlight_pwm
+    type: float
+    write_action:
+      - logger.log:
+          level: VERBOSE
+          format: "Rétroéclairage : %.0f %%"
+          args: [state * 100]
+
+light:
+  - platform: monochromatic
+    id: backlight
+    name: "Rétroéclairage"
+    output: backlight_pwm
+    restore_mode: ALWAYS_ON
+
+packages:
+  ha: !include packages/ha.yaml
+  ui: !include packages/ui.yaml

@@ -1,0 +1,46 @@
+# Réseau : Wi-Fi depuis secrets.yaml, point d'accès de secours + portail captif,
+# configuration USB (Improv) au premier flash, API Home Assistant chiffrée, OTA.
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "SenseCAP Radio"
+    password: !secret fallback_ap_password
+
+captive_portal:
+
+improv_serial:
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+# Infos affichées dans les réglages
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      id: wifi_ip
+      internal: true
+      on_value:
+        - lvgl.label.update:
+            id: lbl_info_ip
+            text: !lambda return x;
+
+sensor:
+  - platform: wifi_signal
+    id: wifi_rssi
+    internal: true
+    update_interval: 15s
+    on_value:
+      - lvgl.label.update:
+          id: lbl_info_wifi
+          text: !lambda |-
+            if (x >= -55) return std::string("\U000F0928");
+            if (x >= -67) return std::string("\U000F0925");
+            if (x >= -75) return std::string("\U000F0922");
+            return std::string("\U000F091F");

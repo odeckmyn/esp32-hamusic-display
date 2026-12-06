@@ -1,0 +1,409 @@
+<title>ESP32 HAMusic Display</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,1,0&display=swap">
+<style>
+/* Layout: planche de maquettes, chaque écran à 480x480 px réels (échelle réglable), appareil toujours en thème sombre */
+:root {
+  --bg: #f3f3f1; --panel: #ffffff; --fg: #1c1c1a; --muted: #6b6a64; --line: #dddcd6; --accent: #1f6f5c;
+  --chip: #ecebe6; --chip-on: #1c1c1a; --chip-on-fg: #ffffff;
+  --ui: "Inter", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --dev-bg: #0b0b0b; --dev-fg: #ffffff; --dev-dim: rgba(255,255,255,.66); --dev-faint: rgba(255,255,255,.38);
+  --live: #ff4d4d; --pub: #f0a020; --bezel: #1a1a1a;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #121212; --panel: #1b1b1a; --fg: #ecebe6; --muted: #9a9993; --line: #2e2e2c; --accent: #5fc4a8;
+  --chip: #262625; --chip-on: #ecebe6; --chip-on-fg: #121212; --bezel: #000; color-scheme: dark } }
+:root[data-theme="dark"] { --bg: #121212; --panel: #1b1b1a; --fg: #ecebe6; --muted: #9a9993; --line: #2e2e2c; --accent: #5fc4a8;
+  --chip: #262625; --chip-on: #ecebe6; --chip-on-fg: #121212; --bezel: #000; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--ui); font-size: 15px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 24px 48px }
+.wrap { max-width: 1560px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px }
+h1 { font-size: 26px; font-weight: 600; margin: 0; letter-spacing: -.01em }
+h2 { font-size: 18px; font-weight: 600; margin: 0 }
+.lead { color: var(--muted); max-width: 70ch; margin: 6px 0 0 }
+.bar { display: flex; flex-wrap: wrap; gap: 18px 28px; align-items: center; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5;
+  background: var(--bg); padding-block: 10px; border-bottom: 1px solid var(--line) }
+.grp { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
+.grp > span { font-family: var(--mono); font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-right: 4px }
+.grp button { font: inherit; font-size: 13px; border: 0; background: var(--chip); color: var(--fg); padding: 5px 11px; border-radius: 999px; cursor: pointer }
+.grp button[aria-pressed="true"] { background: var(--chip-on); color: var(--chip-on-fg) }
+.grp button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.board { overflow-x: auto; padding-bottom: 6px }
+.grid { display: flex; flex-wrap: wrap; gap: 28px 24px; align-items: flex-start }
+.cell { display: flex; flex-direction: column; gap: 8px; min-width: 0 }
+.cap { font-size: 13px; color: var(--muted); max-width: calc(480px * var(--s) + 24px) }
+.cap b { color: var(--fg); font-weight: 600 }
+.frame { background: var(--bezel); padding: 12px; border-radius: 18px; width: calc(480px * var(--s) + 24px); height: calc(480px * var(--s) + 24px); box-sizing: border-box; flex: none }
+.clip { width: calc(480px * var(--s)); height: calc(480px * var(--s)); overflow: hidden; border-radius: 2px }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px }
+.note { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0 }
+.note h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600 }
+.note p, .note li { font-size: 14px; color: var(--muted); margin: 0 }
+.note ul { margin: 0; padding-left: 18px; display: grid; gap: 4px }
+.tag { font-family: var(--mono); font-size: 12px; color: var(--accent) }
+
+/* ---------- appareil (pixels réels 480x480) ---------- */
+.scr { width: 480px; height: 480px; position: relative; overflow: hidden; background: var(--dev-bg); color: var(--dev-fg);
+  font-family: var(--ui); transform: scale(var(--s)); transform-origin: 0 0; -webkit-font-smoothing: antialiased }
+.scr * { box-sizing: border-box }
+.ms { font-family: "Material Symbols Rounded"; font-weight: normal; font-style: normal; line-height: 1; letter-spacing: normal; white-space: nowrap; display: inline-block; font-feature-settings: "liga"; -webkit-font-smoothing: antialiased }
+.abs { position: absolute }
+.art { position: absolute; overflow: hidden; background: #000; display: flex; align-items: center; justify-content: center }
+.art img.cover { width: 100%; height: 100%; object-fit: contain }
+.art img.logo { width: 76%; height: 76%; object-fit: contain }
+.ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+.clamp3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
+.chip { display: flex; align-items: center; gap: 10px; font-size: 18px; color: var(--dev-dim); min-width: 0 }
+.mini { width: 30px; height: 30px; border-radius: 6px; flex: none; display: flex; align-items: center; justify-content: center; overflow: hidden }
+.mini img { width: 82%; height: 82%; object-fit: contain }
+.t1 { font-size: 30px; font-weight: 600; line-height: 1.15 }
+.t2 { font-size: 21px; color: var(--dev-dim); line-height: 1.25 }
+.live { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; color: var(--dev-dim) }
+.live i { width: 10px; height: 10px; border-radius: 50%; background: var(--live); display: inline-block }
+.pubb { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; color: #1a1100; background: var(--pub); padding: 4px 10px; border-radius: 6px }
+.prog { height: 6px; border-radius: 3px; background: rgba(255,255,255,.25); overflow: hidden }
+.prog i { display: block; height: 100%; background: var(--acc, #fff) }
+.times { display: flex; justify-content: space-between; font-size: 15px; color: var(--dev-faint); margin-top: 6px; font-variant-numeric: tabular-nums }
+.dots { position: absolute; left: 0; right: 0; bottom: 12px; display: flex; justify-content: center; gap: 10px }
+.dots i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,.35) }
+.dots i.on { background: var(--acc, #fff) }
+.dots.pill { left: 50%; right: auto; transform: translateX(-50%); background: rgba(0,0,0,.45); padding: 6px 10px; border-radius: 12px }
+.spin { width: 34px; height: 34px; border-radius: 50%; border: 4px solid rgba(255,255,255,.25); border-top-color: #fff; animation: sp 1s linear infinite }
+@keyframes sp { to { transform: rotate(360deg) } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none } }
+.toast { position: absolute; left: 70px; right: 70px; top: 28px; background: rgba(20,20,20,.88); border-radius: 18px; padding: 16px 20px; display: grid; gap: 12px }
+.toast .row { display: flex; align-items: center; gap: 12px; font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums }
+.toast .sub { font-size: 14px; color: var(--dev-faint); display: flex; justify-content: space-between }
+.ctl { position: absolute; inset: 0; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; gap: 28px }
+.ctl b { width: 84px; height: 84px; border-radius: 50%; background: rgba(255,255,255,.16); display: flex; align-items: center; justify-content: center }
+.ctl b.main { width: 112px; height: 112px; background: #fff; color: #000 }
+.ctl .ms { font-size: 44px }
+.ctl b.main .ms { font-size: 64px }
+.tiles { position: absolute; left: 20px; right: 20px; top: 76px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px 16px }
+.tile { display: flex; flex-direction: column; gap: 8px; align-items: stretch; min-width: 0 }
+.tile .lg { height: 112px; border-radius: 14px; display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative }
+.tile .lg img { width: 78%; height: 78%; object-fit: contain }
+.tile.on .lg { outline: 4px solid var(--acc, #fff); outline-offset: 3px }
+.tile .nm { font-size: 17px; text-align: center; color: var(--dev-dim) }
+.tile.on .nm { color: #fff; font-weight: 600 }
+.eq { position: absolute; right: 8px; bottom: 8px; background: rgba(0,0,0,.65); border-radius: 8px; padding: 3px 5px; font-size: 20px }
+.set { position: absolute; left: 28px; right: 28px; top: 24px; display: grid; gap: 22px }
+.srow { display: grid; gap: 10px }
+.shead { display: flex; align-items: center; gap: 10px; font-size: 19px }
+.shead .v { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 600 }
+.slider { position: relative; height: 10px; border-radius: 5px; background: rgba(255,255,255,.2) }
+.slider i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; background: #5fc4a8 }
+.slider b { position: absolute; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: #fff }
+.slider.off i { background: rgba(255,255,255,.35) } .slider.off b { background: #8a8a8a }
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); background: rgba(255,255,255,.1); border-radius: 10px; padding: 4px; gap: 4px }
+.seg span { text-align: center; font-size: 16px; padding: 8px 0; border-radius: 7px; color: var(--dev-dim) }
+.seg span.on { background: var(--acc, #fff); color: var(--acc-ink, #000); font-weight: 600 }
+.info { display: flex; justify-content: space-between; font-size: 16px; color: var(--dev-faint); border-top: 1px solid rgba(255,255,255,.12); padding-top: 12px }
+.hint { font-size: 14px; color: var(--pub) }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>ESP32 HAMusic Display</h1>
+    <p class="lead">Maquettes du SenseCAP Indicator D1 (dalle 480 × 480). À l'échelle 1:1, un pixel de la maquette vaut un pixel de l'écran. L'appareil réel fait environ 7,2 cm de côté, donc il paraît plus petit que sur un moniteur. Les logos et pochettes sont réels. Les images sont toujours affichées en entier (contain), sans recadrage.</p>
+  </header>
+
+  <div class="bar" role="toolbar" aria-label="Filtres">
+    <div class="grp" id="g-scale"><span>Échelle</span></div>
+    <div class="grp" id="g-var"><span>Variante</span></div>
+    <div class="grp" id="g-state"><span>État</span></div>
+  </div>
+
+  <section style="display:grid;gap:14px">
+    <h2>Écran 1 · En cours</h2>
+    <div class="board"><div class="grid" id="now"></div></div>
+  </section>
+
+  <section style="display:grid;gap:14px">
+    <h2>Écran 2 · Radios, écran 3 · Réglages, écran hors ligne</h2>
+    <div class="board"><div class="grid" id="others"></div></div>
+  </section>
+
+  <section style="display:grid;gap:14px">
+    <h2>Ce qui est réalisable en LVGL (ESPHome)</h2>
+    <div class="notes">
+      <div class="note"><h3>Bandeau translucide (A, D)</h3><p>Opacité uniforme possible. Un vrai dégradé de transparence n'existe pas dans le LVGL 8 d'ESPHome, d'où un bandeau de densité constante.</p></div>
+      <div class="note"><h3>Texte trop long</h3><p>Une ligne avec « … » comme ici, ou défilement automatique du texte (mode <span class="tag">SCROLL_CIRCULAR</span>). À choisir.</p></div>
+      <div class="note"><h3>Fond derrière un logo</h3><p>Champ <span class="tag">bg</span> de <span class="tag">stations.json</span>, servi par HA à côté des logos.</p></div>
+      <div class="note"><h3>Police</h3><p>Inter, compilée en bitmap aux tailles utilisées (18, 21, 30 px…). Icônes Material, comme ici.</p></div>
+    </div>
+  </section>
+</div>
+
+<script>
+// Reflet de /local/radio_agut/stations.json : bg = fond derrière le logo
+const ST = {
+  fip:       { name: "FIP",          logo: "assets/logo_fip.png",       bg: "#E2007A" },
+  meuh:      { name: "Radio Meuh",   logo: "assets/logo_meuh.png",      bg: "#FFFFFF", placeholder: "Radiomeuh.com" },
+  mellotron: { name: "Le Mellotron", logo: "assets/logo_mellotron.png", bg: "#000000" },
+  groove:    { name: "Groove Salad", logo: "assets/logo_groove.png",    bg: "#1E3A10" },
+  dublab:    { name: "dublab",       logo: "assets/logo_dublab.png",    bg: "#FFFFFF" },
+  nts:       { name: "NTS 1",        logo: "assets/logo_nts.png",       bg: "#000000" },
+};
+const ORDER = ["fip", "meuh", "mellotron", "groove", "dublab", "nts"];
+const BG = {};
+
+const STATES = [
+  { id: "icy",      label: "Radio avec titre", st: "meuh", cover: "assets/cover_parcels.jpg", title: "Tieduprightnow", artist: "Parcels", live: true,
+    cap: "Titre ICY de Radio Meuh, pochette envoyée par Music Assistant." },
+  { id: "nometa",   label: "FIP sans titre", st: "fip", live: true, sub: "Pas de titre annoncé",
+    cap: "FIP n'envoie aucune métadonnée : le logo remplace la pochette." },
+  { id: "pub",      label: "Pub d'entrée", st: "meuh", pub: true,
+    cap: "input_number.radio_agut_volume_avant_pre_roll > 0 : titre « Radiomeuh.com » masqué." },
+  { id: "loading",  label: "Station suivante", st: "nts", loading: true,
+    cap: "Juste après un double clic BILRESA : la nouvelle station s'affiche avant le flux." },
+  { id: "library",  label: "Morceau avec durée", st: null, cover: "assets/cover_khruangbin.jpg", title: "María También", artist: "Khruangbin", pos: 72, dur: 191,
+    cap: "Lecture hors radio (bibliothèque Music Assistant) : la barre de progression apparaît." },
+  { id: "volume",   label: "Roulette", st: "groove", cover: "assets/cover_thievery.jpg", title: "Lebanese Blonde", artist: "Thievery Corporation", live: true, vol: 34,
+    cap: "Bandeau de volume 2 s après chaque cran de roulette." },
+  { id: "controls", label: "Tap", st: "dublab", cover: "assets/cover_floating.jpg", title: "Movement 1 (feat. London Symphony Orchestra)", artist: "Floating Points & Pharoah Sanders", live: true, ctl: true,
+    cap: "Un tap affiche ⏮ ⏯ ⏭ pendant 4 s. Titre et artiste longs pour tester la coupe." },
+  { id: "stopped",  label: "Arrêté", st: "meuh", stopped: true,
+    cap: "Après un clic stop : rétroéclairage à 20 %, puis extinction après le délai de veille." },
+];
+const VARIANTS = [
+  { id: "A", label: "A · Plein cadre" , cap: "Pochette 480 px, bandeau translucide en bas." },
+  { id: "B", label: "B · Pochette 320", cap: "Pochette jamais masquée, infos centrées dessous." },
+  { id: "C", label: "C · Station en tête", cap: "Station et volume toujours visibles, pochette 256 px." },
+  { id: "D", label: "D · Cadre photo", cap: "Pochette seule, infos à la demande." },
+  { id: "E", label: "E · Bande station", cap: "Colonne aux couleurs de la station sur toute la hauteur, pochette 360 px." },
+  { id: "F", label: "F · Badge station (retenue)", cap: "Plein cadre comme A, avec un grand badge station qui chevauche le bandeau." },
+];
+
+let scale = innerWidth < 640 ? 0.5 : 1, fVar = "F", fState = "all";
+
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+const bgOf = k => (ST[k] && ST[k].bg) || BG[k] || "#ffffff";
+let accMode = "logos";
+const accOf = k => "#FFFFFF";
+const accInk = c => { const n = parseInt(c.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? "#000" : "#fff"; };
+const withAcc = (html, k) => { const a = accOf(k), st = `--acc:${a};--acc-ink:${accInk(a)};`;
+  return html.replace('<div class="scr" style="', `<div class="scr" style="${st}`).replace('<div class="scr">', `<div class="scr" style="${st}">`); };
+const ms = (n, size) => `<span class="ms" style="font-size:${size || 24}px">${n}</span>`;
+
+function artInner(s) {
+  if (s.cover) return `<img class="cover" src="${s.cover}" alt="">`;
+  return `<img class="logo" src="${ST[s.st].logo}" alt="">`;
+}
+function artBg(s) { return s.cover ? "#000" : bgOf(s.st); }
+function mini(k) { return `<span class="mini" style="background:${bgOf(k)}"><img src="${ST[k].logo}" alt=""></span>`; }
+function chip(s) {
+  if (!s.st) return `<div class="chip"><span class="mini" style="background:#2a2a2a">${ms("library_music", 20)}</span><span class="ell">Music Assistant</span></div>`;
+  return `<div class="chip">${mini(s.st)}<span class="ell">${esc(ST[s.st].name)}</span></div>`;
+}
+function titleOf(s) { return s.title || ST[s.st].name; }
+function subOf(s) {
+  if (s.pub) return "Volume réduit · reprise sous 45 s";
+  if (s.loading) return "Chargement…";
+  if (s.stopped) return "Arrêté";
+  return s.artist || s.sub || "";
+}
+function status(s, w) {
+  if (s.dur) return `<div style="width:${w || "100%"}"><div class="prog"><i style="width:${(s.pos / s.dur * 100).toFixed(1)}%"></i></div><div class="times"><span>${mmss(s.pos)}</span><span>${mmss(s.dur)}</span></div></div>`;
+  if (s.pub) return `<span class="pubb">${ms("campaign", 18)}Publicité</span>`;
+  if (s.loading) return `<span class="live"><span class="spin" style="width:18px;height:18px;border-width:3px"></span>Connexion au flux</span>`;
+  if (s.stopped) return `<span class="live">${ms("stop_circle", 18)}Arrêté · tap pour relancer</span>`;
+  if (s.live) return `<span class="live"><i></i>En direct</span>`;
+  return "";
+}
+function dots(active, pill) { return `<div class="dots${pill ? " pill" : ""}">${[0, 1, 2].map(i => `<i class="${i === active ? "on" : ""}"></i>`).join("")}</div>`; }
+function overlays(s, area) {
+  let h = "";
+  if (s.vol) {
+    const p = ((s.vol - 2) / 68 * 100).toFixed(1);
+    h += `<div class="toast"><div class="row">${ms("volume_up", 30)}<span>${s.vol} %</span></div><div class="prog" style="height:8px"><i style="width:${p}%;background:#5fc4a8"></i></div><div class="sub"><span>2 %</span><span>Salon · 2 HomePod</span><span>70 %</span></div></div>`;
+  }
+  if (s.ctl) {
+    const a = area || "inset:0";
+    h += `<div class="ctl" style="${a}"><b>${ms("skip_previous")}</b><b class="main">${ms("pause")}</b><b>${ms("skip_next")}</b></div>`;
+  }
+  return h;
+}
+const dim = s => s.stopped ? "filter:brightness(.32)" : "";
+
+function vA(s) {
+  return `<div class="scr" style="${dim(s)}">
+    <div class="art" style="inset:0;background:${artBg(s)}">${artInner(s)}</div>
+    ${s.loading ? `<div class="abs" style="left:0;right:0;top:150px;display:flex;justify-content:center"><div class="spin"></div></div>` : ""}
+    <div class="abs" style="left:0;right:0;bottom:0;height:178px;background:rgba(0,0,0,.72);padding:16px 22px 0;display:flex;flex-direction:column;gap:6px">
+      ${chip(s)}
+      <div class="t1 ell">${esc(titleOf(s))}</div>
+      <div class="t2 ell">${esc(subOf(s))}</div>
+      <div style="margin-top:2px">${status(s)}</div>
+    </div>
+    ${dots(0)}${overlays(s, "left:0;right:0;top:0;bottom:178px")}</div>`;
+}
+function vB(s) {
+  return `<div class="scr" style="${dim(s)}">
+    <div class="art" style="left:80px;top:14px;width:320px;height:320px;border-radius:12px;background:${artBg(s)}">${artInner(s)}</div>
+    ${s.loading ? `<div class="abs" style="left:80px;top:14px;width:320px;height:320px;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35);border-radius:12px"><div class="spin"></div></div>` : ""}
+    <div class="abs" style="left:24px;right:24px;top:344px;display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center">
+      <div class="t1 ell" style="font-size:27px;max-width:100%">${esc(titleOf(s))}</div>
+      <div class="t2 ell" style="font-size:19px;max-width:100%">${esc(s.st && s.title ? subOf(s) + "  ·  " + ST[s.st].name : subOf(s))}</div>
+      <div style="margin-top:6px;display:flex;justify-content:center;width:100%">${status(s, "380px")}</div>
+    </div>
+    ${dots(0)}${overlays(s, "left:80px;top:14px;width:320px;height:320px;border-radius:12px")}</div>`;
+}
+function vC(s) {
+  const head = s.st ? `${mini(s.st).replace('class="mini"', 'class="mini" style="width:46px;height:46px;border-radius:9px;background:' + bgOf(s.st) + '"')}<span style="font-size:26px;font-weight:600" class="ell">${esc(ST[s.st].name)}</span>`
+                    : `<span class="mini" style="width:46px;height:46px;border-radius:9px;background:#2a2a2a">${ms("library_music", 28)}</span><span style="font-size:26px;font-weight:600">Music Assistant</span>`;
+  return `<div class="scr" style="${dim(s)}">
+    <div class="abs" style="left:0;right:0;top:0;height:76px;background:#1a1a1a;display:flex;align-items:center;gap:14px;padding:0 20px">
+      ${head}<span style="margin-left:auto;display:flex;align-items:center;gap:6px;font-size:19px;color:var(--dev-dim);font-variant-numeric:tabular-nums">${ms("volume_up", 22)}${s.pub ? "34 %" : (s.vol || 34) + " %"}</span></div>
+    <div class="art" style="left:20px;top:94px;width:256px;height:256px;border-radius:10px;background:${artBg(s)}">${artInner(s)}</div>
+    ${s.loading ? `<div class="abs" style="left:20px;top:94px;width:256px;height:256px;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35);border-radius:10px"><div class="spin"></div></div>` : ""}
+    <div class="abs" style="left:296px;right:20px;top:98px;display:flex;flex-direction:column;gap:10px">
+      <div class="t1 clamp3" style="font-size:25px">${esc(s.title || (s.pub ? "Publicité" : s.loading ? "Chargement…" : s.stopped ? "Arrêté" : "En direct"))}</div>
+      <div class="t2 clamp2" style="font-size:19px">${esc(s.title ? s.artist : s.pub ? "Volume réduit, reprise sous 45 s" : s.sub || "")}</div>
+    </div>
+    <div class="abs" style="left:20px;right:20px;top:372px">${s.dur ? status(s) : `<div style="display:flex;gap:10px;align-items:center">${status(s)}</div>`}</div>
+    ${dots(0)}${overlays(s, "left:20px;top:94px;width:256px;height:256px;border-radius:10px")}</div>`;
+}
+function vD(s) {
+  const center = s.loading ? `<div class="abs" style="left:0;right:0;top:0;bottom:0;display:flex;align-items:center;justify-content:center"><div class="spin"></div></div>` : "";
+  const badge = s.pub ? `<div class="abs" style="left:0;right:0;bottom:46px;display:flex;justify-content:center"><span class="pubb" style="font-size:18px">${ms("campaign", 20)}Publicité · volume réduit</span></div>` : "";
+  return `<div class="scr" style="${dim(s)}">
+    <div class="art" style="inset:0;background:${artBg(s)}">${artInner(s)}</div>${center}
+    <div class="abs" style="left:14px;top:14px;max-width:300px;background:rgba(0,0,0,.6);border-radius:22px;padding:6px 14px 6px 6px">${s.st ? chip(s).replace('class="chip"', 'class="chip" style="color:#fff"') : chip(s)}</div>
+    ${s.live && !s.pub ? `<div class="abs" style="right:14px;top:14px;background:rgba(0,0,0,.6);border-radius:22px;padding:9px 14px">${status(s)}</div>` : ""}
+    ${badge}
+    ${s.dur ? `<div class="abs" style="left:0;right:0;bottom:0"><div class="prog" style="border-radius:0;height:5px"><i style="width:${(s.pos / s.dur * 100).toFixed(1)}%"></i></div></div>` : ""}
+    ${dots(0, true)}${overlays(s)}</div>`;
+}
+function ink(color) {
+  const m = String(color).match(/\d+/g); if (!m || color[0] === "#") return color.toLowerCase() === "#ffffff" ? "#111" : "#fff";
+  const [r, g, b] = m.map(Number); return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? "#111" : "#fff";
+}
+function vE(s) {
+  const bg = s.st ? bgOf(s.st) : "#2a2a2a", fg = ink(bg);
+  const logo = s.st ? `<img src="${ST[s.st].logo}" alt="" style="width:96px;height:96px;object-fit:contain">` : `<span style="color:#fff">${ms("library_music", 64)}</span>`;
+  const name = s.st ? ST[s.st].name : "Music Assistant";
+  const liveDot = s.pub ? `<span style="width:12px;height:12px;border-radius:50%;background:var(--pub)"></span>` : s.live || s.loading ? `<span style="width:12px;height:12px;border-radius:50%;background:var(--live)"></span>` : "";
+  return `<div class="scr" style="${dim(s)}">
+    <div class="abs" style="left:0;top:0;bottom:0;width:120px;background:${bg};color:${fg};display:flex;flex-direction:column;align-items:center;padding:20px 8px 16px;gap:12px;text-align:center">
+      ${logo}
+      <div class="clamp3" style="font-size:19px;font-weight:600;line-height:1.2">${esc(name)}</div>
+      <div style="margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:15px;opacity:.85;font-variant-numeric:tabular-nums">
+        ${liveDot}<span style="display:flex;align-items:center;gap:4px">${ms("volume_up", 18)}${s.vol || 34} %</span></div>
+    </div>
+    <div class="art" style="left:120px;top:0;width:360px;height:360px;background:${s.cover ? "#000" : "#151515"}">${s.cover ? artInner(s) : `<img src="${ST[s.st].logo}" alt="" style="width:62%;height:62%;object-fit:contain;opacity:${s.stopped ? .5 : .9};${bgOf(s.st) === "#ffffff" ? "background:#fff;border-radius:16px;padding:18px;box-sizing:border-box" : "border-radius:16px"}">`}</div>
+    ${s.loading ? `<div class="abs" style="left:120px;top:0;width:360px;height:360px;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35)"><div class="spin"></div></div>` : ""}
+    <div class="abs" style="left:120px;right:0;top:360px;bottom:0;padding:12px 20px 0;display:flex;flex-direction:column;gap:2px">
+      <div class="t1 ell" style="font-size:26px">${esc(s.title || (s.pub ? "Publicité" : s.loading ? "Chargement…" : s.stopped ? "Arrêté" : "En direct"))}</div>
+      <div class="t2 ell" style="font-size:19px">${esc(s.title ? s.artist : s.pub ? "Volume réduit, reprise sous 45 s" : s.loading ? "Connexion au flux" : s.sub || "")}</div>
+      ${s.dur ? `<div style="margin-top:6px">${status(s)}</div>` : ""}
+    </div>
+    <div class="dots" style="left:120px">${[0, 1, 2].map(i => `<i class="${i === 0 ? "on" : ""}"></i>`).join("")}</div>
+    ${overlays(s, "left:120px;top:0;width:360px;height:360px").replace('class="toast"', 'class="toast" style="left:150px;right:30px"')}</div>`;
+}
+function vF(s) {
+  const tile = s.st && s.cover;
+  const left = tile ? 178 : 22;
+  return `<div class="scr" style="${dim(s)}">
+    <div class="art" style="inset:0;background:${artBg(s)}">${artInner(s)}</div>
+    ${s.loading ? `<div class="abs" style="left:0;right:0;top:130px;display:flex;justify-content:center"><div class="spin"></div></div>` : ""}
+    <div class="abs" style="left:0;right:0;bottom:0;height:150px;background:rgba(0,0,0,.74)"></div>
+    ${tile ? `<div class="abs" style="left:18px;bottom:18px;width:142px;height:142px;border-radius:18px;background:${bgOf(s.st)};display:flex;align-items:center;justify-content:center;outline:3px solid var(--acc, #fff)"><img src="${ST[s.st].logo}" alt="" style="width:80%;height:80%;object-fit:contain"></div>` : ""}
+    <div class="abs" style="left:${left}px;right:20px;bottom:30px;height:116px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px">
+      <div class="ell" style="font-size:27px;font-weight:700;letter-spacing:-.01em">${esc(s.st ? ST[s.st].name : "Music Assistant")}</div>
+      <div class="ell" style="font-size:20px;color:var(--dev-fg)">${esc(s.title ? s.title : subOf(s))}</div>
+      <div class="ell" style="font-size:17px;color:var(--dev-dim)">${esc(s.title ? s.artist : "")}</div>
+      ${s.dur ? `<div style="margin-top:4px">${status(s)}</div>` : `<div style="margin-top:2px">${status(s)}</div>`}
+    </div>
+    ${dots(0)}${overlays(s, "left:0;right:0;top:0;bottom:150px")}</div>`;
+}
+const RENDER = { A: vA, B: vB, C: vC, D: vD, E: vE, F: vF };
+
+function radios(cur, list, page, pages) {
+  return `<div class="scr">
+    <div class="abs" style="left:22px;right:22px;top:20px;display:flex;align-items:baseline;justify-content:space-between">
+      <span style="font-size:26px;font-weight:600">Radios</span><span style="font-size:16px;color:var(--dev-faint)">${pages > 1 ? `Page ${page}/${pages} · glisser ↕` : `${list.length} stations`}</span></div>
+    <div class="tiles">${list.map(k => `<div class="tile${k === cur ? " on" : ""}"><div class="lg" style="background:${bgOf(k.replace("_2", ""))}"><img src="${ST[k.replace("_2", "")].logo}" alt="">${k === cur ? `<span class="eq">${ms("graphic_eq", 20)}</span>` : ""}</div><div class="nm ell">${k === "nts_2" ? "NTS 2" : esc(ST[k].name)}</div></div>`).join("")}</div>
+    ${pages > 1 ? `<div class="abs" style="right:6px;top:150px;display:flex;flex-direction:column;gap:8px">${Array.from({ length: pages }, (_, i) => `<i style="width:6px;height:${i + 1 === page ? 22 : 6}px;border-radius:3px;background:${i + 1 === page ? "#fff" : "rgba(255,255,255,.35)"}"></i>`).join("")}</div>` : ""}
+    ${dots(1)}</div>`;
+}
+function settings(pub) {
+  const v = 34, p = ((v - 2) / 68 * 100).toFixed(1);
+  return `<div class="scr"><div class="set">
+    <span style="font-size:26px;font-weight:600">Réglages</span>
+    <div class="srow"><div class="shead">${ms("volume_up")}<span>Volume</span><span class="v">${v} %</span></div>
+      <div class="slider${pub ? " off" : ""}"><i style="width:${p}%"></i><b style="left:${p}%"></b></div>
+      ${pub ? `<span class="hint">Réglable après la pub (valeur mémorisée affichée)</span>` : `<span style="font-size:14px;color:var(--dev-faint)">Les 2 HomePod du salon · de 2 à 70 %</span>`}</div>
+    <div class="srow"><div class="shead">${ms("light_mode")}<span>Luminosité</span><span class="v">80 %</span></div>
+      <div class="slider"><i style="width:80%"></i><b style="left:80%"></b></div></div>
+    <div class="srow"><div class="shead">${ms("bedtime")}<span>Veille à l'arrêt</span></div>
+      <div class="seg"><span>1 min</span><span class="on">5 min</span><span>15 min</span><span>Jamais</span></div></div>
+    <div class="info"><span>media_player.salon</span><span style="display:flex;align-items:center;gap:8px">192.168.1.57 ${ms("network_wifi_3_bar", 24)}</span></div>
+  </div>${dots(2)}</div>`;
+}
+
+function offline(wifi) {
+  return `<div class="scr" style="background:#0b0b0b">
+    <div class="abs" style="left:0;right:0;top:112px;display:flex;flex-direction:column;align-items:center;gap:18px;text-align:center;padding:0 40px">
+      <span class="ms" style="font-size:64px;color:var(--pub)">${wifi ? "wifi_off" : "home"}</span>
+      <div style="font-size:27px;font-weight:700">${wifi ? "Wi-Fi perdu" : "Home Assistant injoignable"}</div>
+      <div style="font-size:17px;color:var(--dev-dim);line-height:1.4">${wifi
+        ? "Reconnexion en cours. Si le réseau a changé, connectez un téléphone au Wi-Fi « SenseCAP Radio » pour en choisir un autre."
+        : "Le Wi-Fi fonctionne mais Home Assistant ne répond pas (http://homeassistant.local:8123). Nouvel essai automatique."}</div>
+      <div class="spin" style="width:40px;height:40px;margin-top:40px"></div>
+    </div></div>`;
+}
+function cell(html, caption) {
+  return `<div class="cell"><div class="frame"><div class="clip">${html}</div></div><div class="cap">${caption}</div></div>`;
+}
+function draw() {
+  document.documentElement.style.setProperty("--s", scale);
+  const vs = VARIANTS.filter(v => fVar === "all" || v.id === fVar);
+  const ss = STATES.filter(s => fState === "all" || s.id === fState);
+  let out = "";
+  for (const v of vs) for (const s of ss) out += cell(withAcc(RENDER[v.id](s), s.st), `<b>${esc(v.label)}</b> · ${esc(s.label)}<br>${esc(vs.length === 1 || ss.length > 1 ? s.cap : v.cap)}`);
+  document.getElementById("now").innerHTML = out;
+  document.getElementById("others").innerHTML =
+    cell(withAcc(radios("meuh", ORDER, 1, 1), "meuh"), "<b>Radios</b> · 6 stations, Radio Meuh en cours. Tap sur un logo : sélection dans input_select.radio_agut, puis lancement.") +
+    cell(withAcc(radios(null, ["nts_2"], 2, 2), "meuh"), "<b>Radios, page 2</b> · si une 7e station est ajoutée côté HA (ici NTS 2). Changement de page par glissement vertical.") +
+    cell(withAcc(settings(false), "meuh"), "<b>Réglages</b> · volume appliqué aux 2 HomePod, bornes 2 à 70 %. Pied : IP d'exemple et icône de signal Wi-Fi (4 niveaux).") +
+    cell(withAcc(settings(true), "meuh"), "<b>Réglages pendant une pub</b> · curseur grisé, valeur mémorisée affichée.") +
+    cell(offline(true), "<b>Wi-Fi perdu</b> · par-dessus tous les écrans, après 20 s de grâce au démarrage.") +
+    cell(offline(false), "<b>Home Assistant injoignable</b> · Wi-Fi présent mais API déconnectée.");
+}
+
+function buttons(id, items, get, set) {
+  const g = document.getElementById(id);
+  items.forEach(([val, label]) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = label; b.dataset.v = val;
+    b.setAttribute("aria-pressed", String(get() === val));
+    b.addEventListener("click", () => { set(val); g.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.v === String(val)))); draw(); });
+    g.appendChild(b);
+  });
+}
+buttons("g-scale", [[1, "1:1"], [0.75, "75 %"], [0.5, "50 %"]].map(([v, l]) => [String(v), l]), () => String(scale), v => scale = Number(v));
+buttons("g-var", [["all", "Toutes"], ...VARIANTS.map(v => [v.id, v.label])], () => fVar, v => fVar = v);
+buttons("g-state", [["all", "Tous"], ...STATES.map(s => [s.id, s.label])], () => fState, v => fState = v);
+
+function corner(src) {
+  return new Promise(res => {
+    const im = new Image();
+    im.onload = () => {
+      try {
+        const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight;
+        const x = c.getContext("2d"); x.drawImage(im, 0, 0);
+        const d = x.getImageData(3, 3, 1, 1).data;
+        res(d[3] < 128 ? "#ffffff" : `rgb(${d[0]},${d[1]},${d[2]})`);
+      } catch (e) { res("#ffffff"); }
+    };
+    im.onerror = () => res("#ffffff");
+    im.src = src;
+  });
+}
+draw();
+Promise.all(ORDER.filter(k => !ST[k].bg).map(async k => { BG[k] = await corner(ST[k].logo); })).then(draw);
+</script>

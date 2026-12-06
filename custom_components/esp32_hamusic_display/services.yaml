@@ -1,0 +1,36 @@
+play_pause:
+  fields: &display
+    display:
+      required: false
+      selector:
+        text:
+next:
+  fields: *display
+previous:
+  fields: *display
+play_preset:
+  fields:
+    id:
+      required: true
+      example: fip
+      selector:
+        text:
+    display:
+      required: false
+      selector:
+        text:
+set_volume:
+  fields:
+    level:
+      required: true
+      example: 0.3
+      selector:
+        number:
+          min: 0
+          max: 1
+          step: 0.01
+          mode: slider
+    display:
+      required: false
+      selector:
+        text:
