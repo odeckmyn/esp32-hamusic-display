@@ -22,61 +22,47 @@ The RP2040 is not used.
 ## Architecture
 
 - Dedicated LVGL config, native ESPHome components, Home Assistant API. No MQTT, no external C++ component.
-- YAML lambdas drive the LVGL widgets. A single header, `include/radio.h`, groups stateless helper functions (decoding the option list received as text, ISO date, URL, color): they cannot be expressed in YAML and would otherwise be copied into several lambdas.
+- YAML lambdas drive the LVGL widgets. A single header, `include/radio.h`, holds the decoded documents and stateless helpers (URL, duration, color, initials): they cannot be expressed in YAML and would otherwise be copied into several lambdas.
 - The `esphome-media-player` package is not reused: archived repository, custom C++ components, different hardware.
 - Layout: `sensecap-radio.yaml` (main), `packages/` (`hardware.yaml`, `network.yaml`, `ha.yaml`, `ui.yaml`), `include/radio.h`, `secrets.yaml.example`, `README.md`.
 - ESPHome 2026.11.x installed in a local `.venv`.
 
 ## Home Assistant
 
-Instance: address in `secrets.yaml` (`ha_url`). The `radio_agut` entity ids below (`input_select.radio_agut`, `script.radio_agut_lancer`, `input_number.radio_agut_volume_avant_pre_roll`, `input_text.radio_agut_stations_rev`, `www/radio_agut`) are example entity ids from the author's setup.
+Since phase 4 the screen only talks to the **ESP32 HAMusic Display integration** (`custom_components/esp32_hamusic_display`). It knows no player, `input_select`, script or logo file: the integration chooses the player, cleans the metadata, fetches external sources (Radio France, cover search) and prepares the images. The full contract is in [PLAN_INTEGRATION.md](PLAN_INTEGRATION.md).
 
 ### Entities read
 
-| Data | Entity / attribute |
-|---|---|
-| Current station | `input_select.radio_agut` (state) |
-| List of stations, in order | `input_select.radio_agut`, `options` attribute |
-| Title, artist | `media_player.salon`, `media_title`, `media_artist` |
-| Cover art | `media_player.salon`, `entity_picture` (prefixed with the HA URL if relative) |
-| Playback state | `media_player.salon` (state) |
-| Volume | `media_player.salon`, `volume_level` |
-| Progress | `media_position`, `media_position_updated_at`, `media_duration` |
-| Pre-roll ad in progress | `input_number.radio_agut_volume_avant_pre_roll` > 0 (value = saved volume) |
+| Entity | Attribute | Content |
+|---|---|---|
+| `sensor.hamusic_now` | `doc` | JSON: state (`playing`, `paused`, `idle`, `loading`), kind, station name, title, artist, status line, error, live / ad flags, image paths (`cover`, `logo`, `badge`), colors, progress (`duration`, `position`, `position_at`), volume and its range, current preset, `can_*` flags |
+| `sensor.hamusic_presets` | `doc` | JSON: ordered list of presets (`id`, `name`, tile image, colors) |
+
+- Each document carries `v` (contract version, 1) and `rev`. The firmware ignores a document whose version it does not know.
+- Image paths are relative; the firmware prefixes them with `ha_url`. They are content hashes, so a path never changes meaning, and a cover is only published once it is ready (the station logo stays on screen until then).
+- Progress is extrapolated locally every second from `position` and `position_at`.
 
 ### Actions called
 
-| Gesture on screen | HA actions |
+All carry `display: <device name>`, so several screens can share one integration.
+
+| Gesture on screen | Action |
 |---|---|
-| Tap on a station | `input_select.select_option`, then `script.turn_on` → `script.radio_agut_lancer` |
-| ⏯ | if `media_player.salon` is playing: `media_player.media_stop`; otherwise `script.radio_agut_lancer` (same logic as the BILRESA click) |
-| ⏮ / ⏭ | `input_select.select_previous` / `select_next` with `cycle: true`, then `script.radio_agut_lancer` |
-| Volume slider | `media_player.volume_set` on `media_player.salon` and `media_player.salon_2`, clamped between 0.02 and 0.70 |
+| ⏯, tap on the stopped cover | `esp32_hamusic_display.play_pause` (cancels while loading, pauses/resumes a track, stops/restarts a radio) |
+| ⏮ / ⏭ | `esp32_hamusic_display.previous` / `next` (previous/next preset for a radio, previous/next track otherwise) |
+| Tap on a station | `esp32_hamusic_display.play_preset` with `id` |
+| Volume slider, wheel | `esp32_hamusic_display.set_volume` with `level` (0–1, clamped by the integration) |
 
-### Station metadata: `stations.json`
+Controls are hidden or disabled when the matching `can_*` flag is false.
 
-File served by HA at `/local/radio_agut/stations.json`, next to the logos. Example: [ha/www/radio_agut/stations.json](ha/www/radio_agut/stations.json).
+### Station metadata and logos
 
-| Field | Role |
-|---|---|
-| `name` | Key, identical to the `input_select.radio_agut` option |
-| `logo` | PNG file in the same folder; missing or empty: no logo |
-| `bg` | Background behind the logo (badge, grid, full frame); missing: color derived from the name |
-| `placeholder_title` | Placeholder title to hide (pre-roll ad), optional |
-| `auto` | `false`: entry fixed by hand, never rewritten by the HA sync |
-
-- The `input_select` remains the source of the list and its order. The JSON enriches it.
-- **Station without a logo** (no `logo`, or image not found): fallback tile. Grid: the name on the station color. Full frame: the name in large type. Badge: the initials.
-- Read at startup, on every change of the `input_select` options and on every change of `input_text.radio_agut_stations_rev`. This revision is appended to the logo URLs (`?v=…`) to force them to reload.
-
-### Automatic logos on the HA side
-
-The logos and `stations.json` are produced **by HA, with no manual copying**: a script looks up each station's logo on radio-browser.info by its stream URL, formats it (480×480 PNG, logo at 76 % on `bg`), writes `/config/www/radio_agut/`, then updates `input_text.radio_agut_stations_rev`. It runs when the list changes, when HA starts and once a day. Installed by an agent with access to HA: [ha/PROMPT_AGENT_LOGOS.md](ha/PROMPT_AGENT_LOGOS.md). The repository's `ha/www/radio_agut/` folder is now only a reference (hand-made logos for the mockups).
+Handled by the integration: `stations.json` and the logos stay in the folder set in its options (`www/radio_agut` for the author), and the integration serves them resized. See [ha/PROMPT_AGENT_LOGOS.md](ha/PROMPT_AGENT_LOGOS.md) for the existing HA-side logo sync.
 
 ### HA prerequisites
 
-1. In the ESPHome integration, check "Allow the device to perform Home Assistant actions".
-2. Install the logo sync (see above).
+1. Install and configure the ESP32 HAMusic Display integration.
+2. In the ESPHome integration, check "Allow the device to perform Home Assistant actions".
 
 ## Screens
 
@@ -96,7 +82,7 @@ Horizontal swipe navigation between 3 screens (LVGL `tileview`), dots at the bot
 | Radio with title | cover art, ICY title, « En direct » ("Live") pill |
 | Radio without metadata (FIP) | full-frame logo, « Pas de titre annoncé » ("No title announced") |
 | Pre-roll ad | full-frame logo, orange « Publicité » ("Advertisement") badge, placeholder title hidden, no cover art lookup |
-| Station change | new station's logo as soon as the `input_select` changes, « Chargement… » ("Loading…") spinner |
+| Station change | new station's logo as soon as the integration reports `loading`, « Chargement… » ("Loading…") spinner |
 | Track with duration | progress bar interpolated every second, elapsed time / duration |
 | Wheel | volume banner for 2 s (value, bar 2 → 70 %); hidden during an ad |
 | Tap | ⏮ ⏯ ⏭ for 4 s over the cover art |

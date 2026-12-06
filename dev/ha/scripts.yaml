@@ -1,0 +1,37 @@
+# Lance la station choisie sur le faux lecteur : un peu de mise en mémoire tampon, puis des
+# métadonnées typiques de chaque station (FIP : nom du flux, comme Music Assistant ; Le Mellotron :
+# titre sans pochette, pour la recherche iTunes ; Radio Meuh et Groove Salad : pochette fournie).
+play_radio:
+  alias: Lancer la station choisie
+  mode: restart
+  sequence:
+    - action: input_select.select_option
+      target: {entity_id: input_select.fake_state}
+      data: {option: buffering}
+    - delay: 2
+    - variables:
+        meta:
+          FIP: ["fip-hifi.aac", "", ""]
+          Radio Meuh: ["Jazz Carnival", "Azymuth", "https://r2.theaudiodb.com/images/media/album/thumb/wkd24n1640813523.jpg"]
+          Le Mellotron: ["Mariah (Kaytranada Remix)", "American Royalty", ""]
+          Groove Salad: ["Caught In Time", "SINE", "https://somafm.com/logos/512/groovesalad512.jpg"]
+          dublab: ["fresh.aac", "", ""]
+          NTS 1: ["Late Night Session", "NTS 1", ""]
+          France Inter: ["France Inter", "", ""]
+        station: "{{ states('input_select.radio_stations') }}"
+        m: "{{ meta.get(station, ['', '', '']) }}"
+    - action: input_text.set_value
+      target: {entity_id: input_text.fake_content}
+      data: {value: "{{ station }}"}
+    - action: input_text.set_value
+      target: {entity_id: input_text.fake_title}
+      data: {value: "{{ m[0] }}"}
+    - action: input_text.set_value
+      target: {entity_id: input_text.fake_artist}
+      data: {value: "{{ m[1] }}"}
+    - action: input_text.set_value
+      target: {entity_id: input_text.fake_picture}
+      data: {value: "{{ m[2] }}"}
+    - action: input_select.select_option
+      target: {entity_id: input_select.fake_state}
+      data: {option: playing}

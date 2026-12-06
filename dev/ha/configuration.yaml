@@ -1,0 +1,93 @@
+# Home Assistant de développement : un faux lecteur, 7 stations et l'intégration esp32_hamusic_display.
+# Lancement et préparation : dev/run_dev_ha.py (voir dev/README.md). N'a rien à voir avec un vrai HA.
+
+homeassistant:
+  name: HAMusic dev
+  time_zone: Europe/Paris
+  unit_system: metric
+  latitude: 48.85
+  longitude: 2.35
+  internal_url: "http://127.0.0.1:8123"
+
+http:
+  server_port: 8123
+
+api:
+config:
+onboarding:
+person:
+script: !include scripts.yaml
+
+logger:
+  default: warning
+  logs:
+    custom_components.esp32_hamusic_display: debug
+    homeassistant.components.esphome: info
+
+# ------------------------------------------------------------------ stations
+input_select:
+  radio_stations:
+    name: Stations
+    options: [FIP, Radio Meuh, Le Mellotron, Groove Salad, dublab, NTS 1, France Inter]
+  fake_state:
+    name: État du faux lecteur
+    options: ["off", idle, buffering, playing, paused]
+    initial: idle
+
+input_number:
+  preroll:
+    name: Volume mémorisé pendant la pub (0 = pas de pub)
+    min: 0
+    max: 1
+    step: 0.01
+    initial: 0
+  fake_volume:
+    name: Volume du faux lecteur
+    min: 0
+    max: 1
+    step: 0.01
+    initial: 0.3
+
+input_text:
+  fake_title:
+    max: 255
+  fake_artist:
+    max: 255
+  fake_picture:
+    max: 255
+  fake_content:
+    max: 255
+
+# ------------------------------------------------------------------ faux lecteur
+media_player:
+  - platform: universal
+    name: Salon
+    unique_id: fake_salon
+    state_template: "{{ states('input_select.fake_state') }}"
+    attributes:
+      media_title: input_text.fake_title
+      media_artist: input_text.fake_artist
+      entity_picture: input_text.fake_picture
+      media_content_id: input_text.fake_content
+      volume_level: input_number.fake_volume
+    commands:
+      turn_on:
+        action: input_select.select_option
+        target: {entity_id: input_select.fake_state}
+        data: {option: idle}
+      media_play:
+        action: input_select.select_option
+        target: {entity_id: input_select.fake_state}
+        data: {option: playing}
+      media_pause:
+        action: input_select.select_option
+        target: {entity_id: input_select.fake_state}
+        data: {option: paused}
+      media_stop:
+        action: input_select.select_option
+        target: {entity_id: input_select.fake_state}
+        data: {option: idle}
+      volume_set:
+        action: input_number.set_value
+        target: {entity_id: input_number.fake_volume}
+        data: {value: "{{ volume_level }}"}

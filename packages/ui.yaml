@@ -541,7 +541,7 @@ lvgl:
                             shadow_width: 0
                             on_click:
                               - lambda: |-
-                                  const int pages = std::max<int>(1, (id(station_names).size() + 5) / 6);
+                                  const int pages = std::max<int>(1, (radio::presets().size() + 5) / 6);
                                   id(radio_page) = (id(radio_page) + pages - 1) % pages;
                               - script.execute: refresh_grid
                             widgets:
@@ -555,7 +555,7 @@ lvgl:
                             shadow_width: 0
                             on_click:
                               - lambda: |-
-                                  const int pages = std::max<int>(1, (id(station_names).size() + 5) / 6);
+                                  const int pages = std::max<int>(1, (radio::presets().size() + 5) / 6);
                                   id(radio_page) = (id(radio_page) + 1) % pages;
                               - script.execute: refresh_grid
                             widgets:
@@ -801,7 +801,7 @@ lvgl:
                         - script.execute:
                             id: act_volume
                             pct: !lambda return (int) x;
-                  - label: {id: lbl_vol_hint, text: "Les 2 HomePod du salon · de 2 à 70 %", text_font: f14, text_color: 0x8A8A8A, x: 28, y: 138}
+                  - label: {id: lbl_vol_hint, text: "", text_font: f14, text_color: 0x8A8A8A, x: 28, y: 138}
                   # Luminosité
                   - label: {text: "\U000F00DF", text_font: icons24, text_color: 0xFFFFFF, x: 28, y: 180}
                   - label: {text: "Luminosité", text_font: f19, text_color: 0xFFFFFF, x: 62, y: 182}
@@ -931,7 +931,7 @@ lvgl:
                                   align: CENTER
                   # Pied
                   - obj: {x: 28, y: 380, width: 424, height: 1, border_width: 0, radius: 0, bg_color: 0xFFFFFF, bg_opa: 12%}
-                  - label: {text: "${media_player}", text_font: f17, text_color: 0x8A8A8A, x: 28, y: 396}
+                  - label: {text: "${ha_url}", text_font: f17, text_color: 0x8A8A8A, x: 28, y: 396}
                   - label: {id: lbl_info_ip, text: "", text_font: f17, text_color: 0x8A8A8A, align: TOP_RIGHT, x: -62, y: 396}
                   - label: {id: lbl_info_wifi, text: "\U000F091F", text_font: icons24, text_color: 0xFFFFFF, align: TOP_RIGHT, x: -28, y: 393}
 
@@ -942,9 +942,7 @@ script:
     then:
       - if:
           condition:
-            lambda: |-
-              const std::string st = id(ha_state).state;
-              return st != "playing" && st != "buffering" && !id(loading);
+            lambda: return radio::now().valid && radio::now().stopped();
           then:
             - script.execute: act_play_toggle
       - script.execute: show_controls
@@ -954,7 +952,7 @@ script:
     then:
       - lvgl.label.update:
           id: lbl_play_icon
-          text: !lambda 'return std::string(id(ha_state).state == "playing" ? "\U000F04DB" : "\U000F040A");'
+          text: !lambda 'return std::string(radio::now().playing() ? "\U000F04DB" : "\U000F040A");'
       - lvgl.widget.show: controls
       - delay: 4s
       - lvgl.widget.hide: controls

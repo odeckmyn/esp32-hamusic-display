@@ -23,9 +23,8 @@ The repository holds two parts:
 ```
 
 > **Status (December 2026).** The integration works and is tested (contract v1, images, Radio France and cover
-> search). The firmware is being rewritten to use the integration (phase 4 of
-> [PLAN_INTEGRATION.md](PLAN_INTEGRATION.md)). Until then, the firmware in this repository still reads Home Assistant
-> entities directly. Neither part has been validated on the real device yet.
+> search). The firmware only reads the integration's two entities and calls its actions. Both run together against
+> a development Home Assistant; neither has been validated on the real device yet.
 
 ## Home Assistant integration
 
@@ -78,7 +77,8 @@ cp secrets.yaml.example secrets.yaml
 ```
 
 Fill in `secrets.yaml`: Wi-Fi, fallback access point password, API key (`openssl rand -base64 32`), OTA password and the
-Home Assistant URL. Then build:
+Home Assistant URL. The firmware reads `sensor.hamusic_now` and `sensor.hamusic_presets` (substitutions `now_entity` and
+`presets_entity`), so the integration must be installed first. Then build:
 
 ```bash
 .venv/bin/esphome compile sensecap-radio.yaml
@@ -102,6 +102,26 @@ brew install sdl2
 Colors, touch, backlight and memory can only be checked on the device.
 
 ## Development
+
+### Development Home Assistant
+
+`dev/run_dev_ha.py` starts a throwaway Home Assistant in `dev/ha` (a fake `media_player.salon`, a station list and a
+play script) using the `.venv-ha` from the tests below, links the integration into it, onboards a `dev` user (credentials in `dev/ha/.dev_credentials`, ignored
+by git), and adds the integration and the simulator as an ESPHome device on `127.0.0.1:6053`:
+
+```bash
+.venv-ha/bin/python dev/run_dev_ha.py
+```
+
+Point the simulator at it without touching `secrets.yaml`:
+
+```bash
+.venv/bin/esphome -s ha_url http://127.0.0.1:8123 run sensecap-radio-sim.yaml
+```
+
+The fake player is a `universal` media player: it forwards the cover, but not the title or artist.
+
+### Tests
 
 ```bash
 uv venv -p 3.14 .venv-ha

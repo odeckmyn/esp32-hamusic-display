@@ -1,82 +1,63 @@
-// Fonctions utilitaires sans état pour l'écran radio.
-// Justification : ces conversions (liste Python, date ISO, slug) ne s'expriment pas en YAML,
-// et les regrouper ici évite de les recopier dans plusieurs lambdas.
+// Aides à l'affichage pour l'écran musique, et les deux documents reçus de Home Assistant.
+// Justification : la structure des documents et ces conversions ne s'expriment pas en YAML ;
+// les regrouper ici évite de les recopier dans plusieurs lambdas. Toute la logique (choix des
+// textes, des images, des commandes) est faite dans HA par l'intégration esp32_hamusic_display.
 #pragma once
 
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <map>
 #include <string>
 #include <vector>
 
 namespace radio {
 
-// Home Assistant envoie un attribut liste sous forme de texte : "['FIP', 'Radio Meuh', \"L'été\"]".
-inline std::vector<std::string> parse_list(const std::string &s) {
-  std::vector<std::string> out;
-  size_t i = 0;
-  while (i < s.size()) {
-    char q = s[i];
-    if (q == '\'' || q == '"') {
-      std::string cur;
-      i++;
-      while (i < s.size() && s[i] != q) {
-        if (s[i] == '\\' && i + 1 < s.size())
-          i++;
-        cur += s[i];
-        i++;
-      }
-      out.push_back(cur);
-    }
-    i++;
-  }
-  return out;
+// Version du format des documents comprise par ce firmware
+static const int DOC_VERSION = 1;
+
+// Document de sensor.hamusic_now (attribut `doc`), appliqué d'un bloc
+struct NowDoc {
+  bool valid = false;
+  long rev = -1;
+  std::string state = "off";   // playing, paused, buffering, loading, idle, off, unavailable
+  std::string kind = "radio";  // radio ou track
+  std::string context, title, artist, status, error;
+  bool live = false, ad = false;
+  double ad_until = NAN;
+  std::string cover, logo, badge;  // chemins servis par HA ("" si aucun)
+  uint32_t bg = 0x333333, fg = 0xFFFFFF;
+  double duration = NAN, position = NAN, position_at = NAN;
+  double volume = NAN, volume_min = 0, volume_max = 1;
+  std::string preset;              // identifiant de la station en cours
+  bool can_play_pause = true, can_next = false, can_previous = false, can_volume = false;
+
+  bool playing() const { return state == "playing"; }
+  bool loading() const { return state == "loading"; }
+  bool stopped() const { return state != "playing" && state != "loading" && state != "buffering"; }
+};
+
+// Une station de la grille (document de sensor.hamusic_presets)
+struct Preset {
+  std::string id, name, tile;
+  uint32_t bg = 0x333333, fg = 0xFFFFFF;
+};
+
+// Dernier document valide de sensor.hamusic_now, et stations de la grille dans l'ordre
+inline NowDoc &now() {
+  static NowDoc doc;
+  return doc;
+}
+inline std::vector<Preset> &presets() {
+  static std::vector<Preset> list;
+  return list;
 }
 
-// "Le Mellotron" -> "le_mellotron" (caractères non ASCII ignorés).
-inline std::string slug(const std::string &name) {
-  std::string out;
-  for (unsigned char c : name) {
-    if (c >= 'A' && c <= 'Z')
-      out += char(c - 'A' + 'a');
-    else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))
-      out += char(c);
-    else if ((c == ' ' || c == '-' || c == '_') && !out.empty() && out.back() != '_')
-      out += '_';
-  }
-  while (!out.empty() && out.back() == '_')
-    out.pop_back();
-  return out;
-}
-
-// Jours depuis 1970-01-01 (algorithme de H. Hinnant).
-inline int64_t days_from_civil(int64_t y, unsigned m, unsigned d) {
-  y -= m <= 2;
-  const int64_t era = (y >= 0 ? y : y - 399) / 400;
-  const unsigned yoe = static_cast<unsigned>(y - era * 400);
-  const unsigned doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
-  const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-  return era * 146097 + static_cast<int64_t>(doe) - 719468;
-}
-
-// "2026-12-05 21:34:12.123456+00:00" ou "2026-12-05T21:34:12+01:00" -> secondes Unix. NAN si illisible.
-inline double parse_iso(const std::string &s) {
-  int y, mo, d, h, mi;
-  double sec;
-  if (std::sscanf(s.c_str(), "%d-%d-%d%*c%d:%d:%lf", &y, &mo, &d, &h, &mi, &sec) != 6)
-    return NAN;
-  double t = days_from_civil(y, mo, d) * 86400.0 + h * 3600.0 + mi * 60.0 + sec;
-  size_t p = s.find_last_of("+-");
-  if (p != std::string::npos && p > 10) {
-    int oh = 0, om = 0;
-    if (std::sscanf(s.c_str() + p + 1, "%d:%d", &oh, &om) >= 1) {
-      int off = oh * 3600 + om * 60;
-      t -= (s[p] == '+') ? off : -off;
-    }
-  }
-  return t;
+// Chemin servi par HA -> URL complète ("" reste "")
+inline std::string url(const std::string &base, const std::string &path) {
+  if (path.empty() || path.rfind("http://", 0) == 0 || path.rfind("https://", 0) == 0)
+    return path;
+  return base + path;
 }
 
 inline std::string mmss(double seconds) {
@@ -88,13 +69,6 @@ inline std::string mmss(double seconds) {
   return buf;
 }
 
-// entity_picture relative ("/api/media_player_proxy/...") -> URL complète.
-inline std::string full_url(const std::string &base, const std::string &pic) {
-  if (pic.rfind("http://", 0) == 0 || pic.rfind("https://", 0) == 0)
-    return pic;
-  return base + pic;
-}
-
 // "#E2007A" -> 0xE2007A ; valeur par défaut si illisible.
 inline uint32_t parse_color(const std::string &s, uint32_t fallback) {
   if (s.size() != 7 || s[0] != '#')
@@ -104,45 +78,10 @@ inline uint32_t parse_color(const std::string &s, uint32_t fallback) {
   return (end && *end == '\0') ? static_cast<uint32_t>(v) : fallback;
 }
 
-// URL du logo d'une station. Dans `logos` (lu dans stations.json), une valeur vide veut dire
-// « pas de logo connu » : on renvoie "" et l'écran affiche une tuile de repli.
-// Station absente de stations.json : on tente <slug>.png. `rev` change à chaque synchronisation
-// côté HA ; il est ajouté à l'URL pour forcer le rechargement des logos mis à jour.
-inline std::string logo_url(const std::map<std::string, std::string> &logos, const std::string &name,
-                            const std::string &base, const std::string &rev) {
-  if (name.empty())
-    return "";
-  auto it = logos.find(name);
-  const std::string file = it != logos.end() ? it->second : slug(name) + ".png";
-  if (file.empty())
-    return "";
-  std::string url = base + "/" + file;
-  if (!rev.empty())
-    url += "?v=" + slug(rev);
-  return url;
-}
-
-// Couleur stable tirée du nom, pour les stations sans fond défini (palette sombre et mate).
 // Couleur de texte lisible sur un fond donné : noir sur fond clair, blanc sinon
 inline uint32_t text_on(uint32_t bg) {
   const uint32_t r = (bg >> 16) & 0xFF, g = (bg >> 8) & 0xFF, b = bg & 0xFF;
   return (r * 299 + g * 587 + b * 114) / 1000 > 160 ? 0x000000 : 0xFFFFFF;
-}
-
-inline uint32_t name_color(const std::string &name) {
-  static const uint32_t palette[] = {0x2E4A62, 0x5B3A6E, 0x6E3A3A, 0x2F5E4E,
-                                     0x6B5426, 0x3A4A7A, 0x5E2F4F, 0x36565E};
-  uint32_t h = 2166136261u;  // FNV-1a
-  for (unsigned char c : name)
-    h = (h ^ c) * 16777619u;
-  h ^= h >> 16;  // mélange les bits hauts, sinon les noms se regroupent sur peu de couleurs
-  return palette[h % (sizeof(palette) / sizeof(palette[0]))];
-}
-
-// Fond d'une station : valeur de stations.json, sinon couleur tirée du nom.
-inline uint32_t station_color(const std::map<std::string, uint32_t> &bgs, const std::string &name) {
-  auto it = bgs.find(name);
-  return it != bgs.end() ? it->second : name_color(name);
 }
 
 // Initiales (2 mots au plus) : "Radio Meuh" -> "RM", "FIP" -> "FIP", "dublab" -> "D".
@@ -178,33 +117,6 @@ inline std::string initials(const std::string &name) {
     return upper ? s : first_char(s);
   }
   return first_char(words[0]) + first_char(words[1]);
-}
-
-// HA transmet un attribut nul sous forme de texte ("None") : on le traite comme vide.
-inline std::string clean(const std::string &s) {
-  if (s == "None" || s == "none" || s == "null" || s == "unknown" || s == "unavailable")
-    return "";
-  return s;
-}
-
-// Titre qui n'en est pas un : nom de fichier du flux ("fip-hifi.aac") ou URL,
-// que Music Assistant affiche faute de métadonnées.
-inline bool is_stream_name(const std::string &t) {
-  if (t.rfind("http://", 0) == 0 || t.rfind("https://", 0) == 0)
-    return true;
-  if (t.find(' ') != std::string::npos)
-    return false;
-  static const char *const exts[] = {".aac", ".aacp", ".mp3", ".m3u", ".m3u8", ".pls", ".ogg", ".opus", ".flac"};
-  for (const char *e : exts) {
-    const size_t n = std::char_traits<char>::length(e);
-    if (t.size() > n) {
-      std::string tail = t.substr(t.size() - n);
-      for (auto &c : tail) c = (c >= 'A' && c <= 'Z') ? char(c - 'A' + 'a') : c;
-      if (tail == e)
-        return true;
-    }
-  }
-  return false;
 }
 
 }  // namespace radio

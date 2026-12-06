@@ -4,3 +4,7 @@ secrets.yaml
 __pycache__/
 .DS_Store
 .venv-ha/
+# HA de développement : tout ce qu'il génère
+dev/ha/*
+!dev/ha/configuration.yaml
+!dev/ha/scripts.yaml

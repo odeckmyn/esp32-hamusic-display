@@ -168,14 +168,14 @@ Download, resizing with Pillow (already present in HA), on-disk cache, HTTP view
 - **Station logos**: takeover of `sync_logos.py` (radio-browser, station website, manual correction possible).
 - **Ads**: takeover of the pre-roll logic (`input_number.radio_agut_volume_avant_pre_roll`).
 
-### Phase 4: display-only firmware
+### Phase 4: display-only firmware (done)
 
 - **`packages/ha.yaml` rewritten**: reads the two sensors, loads the 4 image types, calls the
   `esp32_hamusic_display.*` actions.
-- **`include/radio.h` reduced**: it only keeps duration formatting.
+- **`include/radio.h` reduced**: the decoded documents (`radio::now()`, `radio::presets()`) and small helpers (URL, duration, color, initials).
 - **Simplifications**: no more `stations.json`, no more logo file naming rule, no more station
   map. The `media_player`, `stations_select` and `assets_url` substitutions go away; only the HA address remains.
-- **Verification**: the simulator runs against the development HA, and both firmwares compile.
+- **Verification**: both firmwares compile; the simulator ran against the development HA (`dev/run_dev_ha.py`): documents received, grid tiles, logo, badge and FIP cover downloaded, play / next / stop / volume through the actions. Not yet validated on the device.
 
 ### Phase 5: installation in your HA (only if you ask for it)
 
