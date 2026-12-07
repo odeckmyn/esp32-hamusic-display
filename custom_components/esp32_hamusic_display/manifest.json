@@ -9,6 +9,7 @@
   ],
   "config_flow": true,
   "dependencies": [
+    "application_credentials",
     "http"
   ],
   "documentation": "https://github.com/odeckmyn/esp32-hamusic-display",

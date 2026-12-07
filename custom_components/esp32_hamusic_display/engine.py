@@ -84,6 +84,7 @@ class HamusicEngine:
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.hass = hass
+        self.settings: dict = {}  # entry settings at load time (see _reload in __init__)
         conf = {**entry.data, **entry.options}
         self.player: str = conf[CONF_PLAYER]
         self.volume_players: list[str] = conf.get(CONF_VOLUME_PLAYERS) or [self.player]

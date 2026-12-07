@@ -14,10 +14,44 @@
           "logos_dir": "Dossier des logos et de stations.json (relatif à /config)",
           "radio_france": "Stations Radio France : identifiant de station = numéro livemeta (ex. fip=7, france_inter=1)"
         }
+      },
+      "reconfigure": {
+        "title": "Spotify",
+        "description": "Spotify est connecté : l'écran peut liker et déliker le morceau en cours.",
+        "menu_options": {
+          "spotify_connect": "Reconnecter (autre compte, nouvelle autorisation)",
+          "spotify_disconnect": "Déconnecter Spotify"
+        }
+      },
+      "spotify_connect": {
+        "title": "Connecter Spotify",
+        "description": "Permet à l'écran d'ajouter le morceau en cours à vos Titres likés Spotify, ou de l'en retirer. Il faut le Client ID et le Secret d'une app développeur Spotify (celle de l'intégration Spotify de HA convient), saisis dans les identifiants d'application."
+      },
+      "reauth_confirm": {
+        "title": "Spotify : reconnexion",
+        "description": "Spotify n'accepte plus l'autorisation : reconnectez-vous pour continuer à liker depuis l'écran."
+      },
+      "pick_implementation": {
+        "title": "Choisir les identifiants",
+        "data": {
+          "implementation": "Identifiants d'application"
+        }
       }
     },
     "abort": {
-      "single_instance_allowed": "Déjà configuré."
+      "single_instance_allowed": "Déjà configuré.",
+      "spotify_connected": "Spotify connecté.",
+      "spotify_disconnected": "Spotify déconnecté.",
+      "missing_credentials": "Ajoutez d'abord le Client ID et le Secret de votre app Spotify.",
+      "missing_configuration": "Les identifiants d'application ne sont pas disponibles.",
+      "oauth_implementation_unavailable": "Les identifiants Spotify ne sont pas disponibles.",
+      "authorize_url_timeout": "Délai dépassé pour générer l'URL d'autorisation.",
+      "no_url_available": "Aucune URL disponible pour la redirection : {docs_url}",
+      "oauth_error": "Spotify a renvoyé un jeton invalide.",
+      "oauth_failed": "Erreur pendant l'obtention du jeton Spotify.",
+      "oauth_timeout": "Délai dépassé pour obtenir le jeton Spotify.",
+      "oauth_unauthorized": "Spotify a refusé l'autorisation.",
+      "user_rejected_authorize": "Autorisation refusée."
     }
   },
   "options": {
@@ -97,5 +131,8 @@
         }
       }
     }
+  },
+  "application_credentials": {
+    "description": "Créez (ou réutilisez) une app sur le [tableau de bord développeur Spotify]({dashboard_url}) avec l'URI de redirection {redirect_url}, puis saisissez son Client ID et son Client Secret."
   }
 }

@@ -79,6 +79,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: HamusicConfigEntry) -> bool:
     engine = HamusicEngine(hass, entry)
+    engine.settings = _settings(entry)
     entry.runtime_data = engine
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     engine.async_start()
@@ -87,8 +88,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: HamusicConfigEntry) -> b
     return True
 
 
+def _settings(entry: HamusicConfigEntry) -> dict:
+    """What a reload is for: everything but the Spotify token, which is refreshed every hour."""
+    return {**{k: v for k, v in entry.data.items() if k != "token"}, **entry.options}
+
+
 async def _reload(hass: HomeAssistant, entry: HamusicConfigEntry) -> None:
-    await hass.config_entries.async_reload(entry.entry_id)
+    if _settings(entry) != entry.runtime_data.settings:
+        await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: HamusicConfigEntry) -> bool:

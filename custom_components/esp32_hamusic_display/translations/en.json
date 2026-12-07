@@ -14,10 +14,44 @@
           "logos_dir": "Folder holding logos and stations.json (relative to /config)",
           "radio_france": "Radio France stations: station id = livemeta number (e.g. fip=7, france_inter=1)"
         }
+      },
+      "reconfigure": {
+        "title": "Spotify",
+        "description": "Spotify is connected: the display can like and unlike the track on air.",
+        "menu_options": {
+          "spotify_connect": "Connect again (other account, new authorization)",
+          "spotify_disconnect": "Disconnect Spotify"
+        }
+      },
+      "spotify_connect": {
+        "title": "Connect Spotify",
+        "description": "Lets the display add the track on air to your Spotify Liked Songs, or remove it. Needs the Client ID and Secret of a Spotify developer app (the one used by HA's Spotify integration is fine), entered in Application Credentials."
+      },
+      "reauth_confirm": {
+        "title": "Spotify: connect again",
+        "description": "Spotify no longer accepts the authorization: connect again to keep liking tracks from the display."
+      },
+      "pick_implementation": {
+        "title": "Pick the credentials",
+        "data": {
+          "implementation": "Application credentials"
+        }
       }
     },
     "abort": {
-      "single_instance_allowed": "Already configured."
+      "single_instance_allowed": "Already configured.",
+      "spotify_connected": "Spotify connected.",
+      "spotify_disconnected": "Spotify disconnected.",
+      "missing_credentials": "Add the Client ID and Secret of your Spotify app first.",
+      "missing_configuration": "Application credentials are not available.",
+      "oauth_implementation_unavailable": "The Spotify credentials are not available.",
+      "authorize_url_timeout": "Timeout generating the authorization URL.",
+      "no_url_available": "No URL available for the redirection: {docs_url}",
+      "oauth_error": "Spotify returned invalid token data.",
+      "oauth_failed": "Error while getting the token from Spotify.",
+      "oauth_timeout": "Timeout getting the token from Spotify.",
+      "oauth_unauthorized": "Spotify refused the authorization.",
+      "user_rejected_authorize": "Authorization refused."
     }
   },
   "options": {
@@ -97,5 +131,8 @@
         }
       }
     }
+  },
+  "application_credentials": {
+    "description": "Create (or reuse) an app on the [Spotify developer dashboard]({dashboard_url}) with the redirect URI {redirect_url}, then enter its Client ID and Client Secret."
   }
 }
