@@ -7,13 +7,13 @@ The repository holds two parts:
 
 - **`custom_components/esp32_hamusic_display`**: a Home Assistant integration (installable from the Home Assistant Marketplace, formerly HACS). It prepares
   everything the screen needs. It follows a media player such as Music Assistant, cleans up the metadata, fetches
-  external sources (Radio France live metadata, cover search on iTunes and Deezer), resizes images and runs the
+  external sources (Radio France and Radio Meuh live metadata, cover search on iTunes and Deezer), resizes images and runs the
   commands.
 - **ESPHome firmware** for a Seeed **SenseCAP Indicator D1** (ESP32-S3, 480×480 RGB panel, LVGL). It only displays
   what Home Assistant sends and forwards touch gestures.
 
 ```
- Music Assistant ─┐                  ┌─ Radio France (FIP…)
+ Music Assistant ─┐                  ┌─ Radio France (FIP…), Radio Meuh
  other players  ──┼─► HA integration ◄┼─ iTunes / Deezer (covers)
                   │                  └─ station logos
                   │

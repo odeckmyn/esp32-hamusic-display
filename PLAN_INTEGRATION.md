@@ -159,6 +159,11 @@ Download, resizing with Pillow (already present in HA), on-disk cache, HTTP view
 - **Radio France**: the feed is polled at the expected end of each track, every 10 to 90 s, only during
   playback. FIP works. The **France Inter livemeta feed is stale**: it is ignored as long as no step is
   in progress. For Inter, we will need the official Radio France API, which requires a key, or whatever Music Assistant provides.
+- **Radio Meuh** (added on 2026-12-07): the stream's ICY title is often wrong (`Force 02 - y I`). The
+  station's own player reads `radiomeuh.com/storage/curtrack.json` (title, artist, album, cover, `expire` =
+  seconds left), which wins. Polled at the end of each track; an apostrophe sent as `?` (`Don?t`) is
+  restored; a feed more than 2 min past its end is ignored. Recognized by the station name (`Radio Meuh`).
+- **Dedicated cover that fails to load** (Radio France or Radio Meuh): the usual iTunes/Deezer search takes over.
 - **Cover art lookup**: iTunes, then Deezer as a fallback. The result must match the main artist and the
   title. Results are kept in memory, failures included. Out of 3 real tracks, 2 cover arts were found.
 - **Still to do, in phase 3b**: take over the logo sync (`sync_logos.py`). The script must first be retrieved
