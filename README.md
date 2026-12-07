@@ -26,7 +26,7 @@ The repository holds two parts:
 > search, Spotify Liked Songs). The firmware only reads the integration's two entities and calls its actions. Version
 > 0.4.0 runs on a real SenseCAP Indicator D1 against a production Home Assistant: Wi-Fi, HA connection, radio
 > display, Radio Meuh metadata, the Spotify heart (like and unlike), swipes, and the physical button (volume slider,
-> mute) are validated; the BILRESA wheel is still to be checked on the device.
+> mute) and the BILRESA wheel (volume banner) are validated.
 
 ## Home Assistant integration
 
