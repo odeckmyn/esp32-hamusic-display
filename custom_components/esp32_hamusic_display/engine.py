@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
@@ -41,7 +41,7 @@ from .const import (
     LOADING_TIMEOUT,
 )
 from .images import BADGE, LOGO, TILE, ImageStore
-from .providers import CoverSearch, LiveMeta, fetch_livemeta, parse_station_ids
+from .providers import CoverSearch, LiveMeta, fetch_livemeta, fetch_radiomeuh, parse_station_ids
 from .spotify import SpotifyError, SpotifyLibrary
 from .display import DOC_VERSION, ERROR_UNREACHABLE, NowPlaying, PlayerSnapshot, Station, build_now, presets_items
 
@@ -306,9 +306,14 @@ class HamusicEngine:
         # Search by artist and title (iTunes, then Deezer) when there is no cover, and on a radio
         # whose picture comes from the player: Music Assistant often shows the station artwork
         # there (SomaFM...), which would hide the track cover. The player's picture stays the
-        # fallback when nothing is found. A dedicated source's cover (Radio France) is kept.
+        # fallback when nothing is found. A dedicated source's cover (Radio France, Radio Meuh) is
+        # kept, unless it could not be loaded: then it is searched for like any other.
+        extra_cover = snap.extra_cover.strip()
+        if extra_cover and self.images.failed(("cover", extra_cover)):
+            extra_cover = ""
+            self.now.cover = snap.picture.strip()
         searchable = self._cover_allowed() and (
-            not self.now.cover or (self.now.kind == "radio" and not snap.extra_cover.strip())
+            not self.now.cover or (self.now.kind == "radio" and not extra_cover)
         )
         cover_pending = False
         if searchable:
@@ -401,20 +406,30 @@ class HamusicEngine:
         now = self.now
         return now.state in ("playing", "buffering") and not now.ad and bool(now.artist) and bool(now.title)
 
-    # ------------------------------------------------------------------ dedicated source (Radio France)
+    # ------------------------------------------------------------------ dedicated source (Radio France, Radio Meuh)
+    def _live_source(self, station: str) -> Callable[[], Awaitable[LiveMeta | None]] | None:
+        """Fetcher of the station's dedicated source, None if it has none."""
+        station_id = Station(station).id
+        if station_id in self.radio_france:
+            rf_id = self.radio_france[station_id]
+            return lambda: fetch_livemeta(self.hass, rf_id)
+        if station_id.replace("_", "") == "radiomeuh":
+            return lambda: fetch_radiomeuh(self.hass)
+        return None
+
     @callback
     def _follow_live(self) -> None:
         """Follows the current station if it has a dedicated source and the player is playing."""
         station = self._state(self.presets_entity)
         active = self._state(self.player) in ("playing", "buffering") or self._launch is not None
-        station_id = self.radio_france.get(Station(station).id) if station and active else None
-        target = station if station_id is not None else ""
+        fetch = self._live_source(station) if station and active else None
+        target = station if fetch is not None else ""
         if target == self._live_station:
             return
         self._stop_live()
         self._live_station = target
-        if station_id is not None:
-            self.hass.async_create_background_task(self._poll_live(station, station_id), "hamusic livemeta")
+        if fetch is not None:
+            self.hass.async_create_background_task(self._poll_live(station, fetch), "hamusic livemeta")
 
     @callback
     def _stop_live(self) -> None:
@@ -423,12 +438,12 @@ class HamusicEngine:
             self._live_cancel = None
         self._live_station = ""
 
-    async def _poll_live(self, station: str, station_id: int) -> None:
+    async def _poll_live(self, station: str, fetch: Callable[[], Awaitable[LiveMeta | None]]) -> None:
         delay = 60.0
         try:
-            meta = await fetch_livemeta(self.hass, station_id)
+            meta = await fetch()
         except Exception as err:  # noqa: BLE001 - network or unexpected response: retry later
-            _LOGGER.debug("livemeta %s: %s", station_id, err)
+            _LOGGER.debug("dedicated source for %s: %s", station, err)
             meta = None
         else:
             if meta is not None and meta.end:
@@ -442,7 +457,7 @@ class HamusicEngine:
             self._live = None
         @callback
         def _again(_now: Any) -> None:
-            self.hass.async_create_background_task(self._poll_live(station, station_id), "hamusic livemeta")
+            self.hass.async_create_background_task(self._poll_live(station, fetch), "hamusic livemeta")
 
         self._live_cancel = async_call_later(self.hass, delay, _again)
         self._refresh()

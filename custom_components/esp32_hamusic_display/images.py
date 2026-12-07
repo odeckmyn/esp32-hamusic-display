@@ -41,6 +41,7 @@ TILE = 112
 MAX_BYTES = 8 * 1024 * 1024
 MAX_PIXELS = 30_000_000
 FETCH_TIMEOUT = 10
+RETRY_DELAY = 300  # seconds before trying a failed image again
 MAX_REDIRECTS = 3
 
 # Bounded cache: the oldest files go first, except those still referenced
@@ -182,6 +183,15 @@ class ImageStore:
         """Preparation in progress."""
         return key in self._tasks
 
+    def failed(self, key: tuple) -> bool:
+        """Recently failed and not ready: no new attempt before the retry delay."""
+        failed_at = self._failed.get(key)
+        return (
+            key not in self._ready
+            and failed_at is not None
+            and self.hass.loop.time() - failed_at < RETRY_DELAY
+        )
+
     def path_for(self, name: str) -> Path | None:
         if not NAME_RE.match(name):
             return None
@@ -192,7 +202,7 @@ class ImageStore:
         if key in self._ready or key in self._tasks:
             return
         failed_at = self._failed.get(key)
-        if failed_at is not None and self.hass.loop.time() - failed_at < 300:
+        if failed_at is not None and self.hass.loop.time() - failed_at < RETRY_DELAY:
             return
         task = self.hass.async_create_background_task(self._run(key, make, on_ready), f"{DOMAIN} image")
         self._tasks[key] = task
