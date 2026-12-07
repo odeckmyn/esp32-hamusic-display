@@ -31,6 +31,8 @@ struct NowDoc {
   double volume = NAN, volume_min = 0, volume_max = 1;
   std::string preset;              // id of the current station
   bool can_play_pause = true, can_next = false, can_previous = false, can_volume = false;
+  bool can_like = false;           // heart shown (Spotify connected, track found)
+  bool liked = false;              // in the Spotify Liked Songs
 
   bool playing() const { return state == "playing"; }
   bool loading() const { return state == "loading"; }

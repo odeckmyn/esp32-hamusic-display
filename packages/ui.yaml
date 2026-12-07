@@ -53,6 +53,16 @@ font:
       "\U000F0928", # wifi-strength-4
       "\U000F05CA", # translate
       ]
+  - id: icons36
+    file:
+      type: web
+      url: https://github.com/Pictogrammers/pictogrammers.github.io/raw/main/@mdi/font/7.4.47/fonts/materialdesignicons-webfont.ttf
+    size: 36
+    bpp: 4
+    glyphs: [
+      "\U000F02D1", # heart
+      "\U000F02D5", # heart-outline
+      ]
   - id: icons56
     file:
       type: web
@@ -545,6 +555,23 @@ lvgl:
                             text_font: f44b
                             text_color: 0xFFFFFF
                             align: CENTER
+                  # Spotify heart (like / unlike), right of the banner texts; drawn by refresh_like
+                  - button:
+                      id: like_btn
+                      hidden: true
+                      x: 404
+                      y: 377
+                      width: 60
+                      height: 60
+                      radius: 30
+                      bg_opa: TRANSP
+                      border_width: 0
+                      shadow_width: 0
+                      pad_all: 0
+                      on_click:
+                        - script.execute: act_like
+                      widgets:
+                        - label: {id: lbl_like, text: "\U000F02D5", text_font: icons36, text_color: 0xFFFFFF, align: CENTER}
               # ================================================= Screen 2: Radios
               - id: tile_radios
                 row: 1

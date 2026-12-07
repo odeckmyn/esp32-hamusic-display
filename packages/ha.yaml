@@ -277,6 +277,8 @@ text_sensor:
             d.can_next = can["next"] | false;
             d.can_previous = can["previous"] | false;
             d.can_volume = can["volume"] | false;
+            d.can_like = can["like"] | false;
+            d.liked = r["liked"] | false;
             d.valid = true;
             return true;
           });
@@ -454,7 +456,17 @@ script:
           show(id(lbl_badge_ini), !badge_ready);
           const int x = badge ? 178 : 22;
           lv_obj_set_x(id(info_col), x);
-          lv_obj_set_width(id(info_col), 480 - x - 20);
+          lv_obj_set_width(id(info_col), 480 - x - 20 - (d.can_like ? 60 : 0));
+          id(refresh_like).execute();
+
+  # Spotify heart at the right of the banner: outline = not liked, filled green = liked
+  - id: refresh_like
+    then:
+      - lambda: |-
+          const radio::NowDoc &d = radio::now();
+          lv_obj_set_hidden(id(like_btn), !d.can_like);
+          lv_label_set_text(id(lbl_like), d.liked ? "\U000F02D1" : "\U000F02D5");
+          lv_obj_set_style_text_color(id(lbl_like), lv_color_hex(d.liked ? 0x1ED760 : 0xFFFFFF), 0);
 
   # Volume slider of the settings
   - id: refresh_volume
@@ -655,6 +667,24 @@ script:
                 data:
                   display: ${name}
                   id: !lambda return radio::presets()[idx].id;
+
+  # Like / unlike: the heart flips at once; HA's next document confirms it (or puts it back)
+  - id: act_like
+    then:
+      - if:
+          condition:
+            lambda: return radio::now().valid && radio::now().can_like;
+          then:
+            - logger.log:
+                level: INFO
+                format: "Action: %s"
+                args: ['radio::now().liked ? "unlike" : "like"']
+            - lambda: radio::now().liked = !radio::now().liked;
+            - script.execute: refresh_like
+            - homeassistant.action:
+                action: esp32_hamusic_display.toggle_like
+                data:
+                  display: ${name}
 
   - id: act_volume
     parameters:
