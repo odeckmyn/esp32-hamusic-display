@@ -23,8 +23,9 @@ The repository holds two parts:
 ```
 
 > **Status (December 2026).** The integration works and is tested (contract v2, images, Radio France and cover
-> search). The firmware only reads the integration's two entities and calls its actions. Both run together against
-> a development Home Assistant; neither has been validated on the real device yet.
+> search, Spotify Liked Songs). The firmware only reads the integration's two entities and calls its actions. Version
+> 0.3.0 runs on a real SenseCAP Indicator D1 against a production Home Assistant: Wi-Fi, HA connection and radio
+> display are validated; the Spotify heart, swipes and the wheel are still to be checked on the device.
 
 ## Home Assistant integration
 
