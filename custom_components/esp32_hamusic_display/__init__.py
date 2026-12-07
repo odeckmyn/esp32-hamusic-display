@@ -13,8 +13,9 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ServiceValidationError
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_entry_oauth2_flow, config_validation as cv
 from homeassistant.helpers.typing import ConfigType
+import logging
 
 from .const import (
     DOMAIN,
@@ -23,10 +24,13 @@ from .const import (
     SERVICE_PLAY_PRESET,
     SERVICE_PREVIOUS,
     SERVICE_SET_VOLUME,
+    SERVICE_TOGGLE_LIKE,
 )
 from .engine import HamusicEngine
+from .spotify import SpotifyLibrary
 from .view import ImageView
 
+_LOGGER = logging.getLogger(__name__)
 PLATFORMS = [Platform.SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -58,6 +62,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def set_volume(call: ServiceCall) -> None:
         await _engine(hass).set_volume(call.data["level"])
 
+    async def toggle_like(call: ServiceCall) -> None:
+        await _engine(hass).toggle_like()
+
     # `display`: reserved (several displays / rooms), ignored in v1.
     # ESPHome sends every value as text: convert it.
     base = {vol.Optional("display"): cv.string}
@@ -65,6 +72,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.services.async_register(DOMAIN, SERVICE_PLAY_PAUSE, play_pause, schema=simple)
     hass.services.async_register(DOMAIN, SERVICE_NEXT, next_, schema=simple)
     hass.services.async_register(DOMAIN, SERVICE_PREVIOUS, previous, schema=simple)
+    hass.services.async_register(DOMAIN, SERVICE_TOGGLE_LIKE, toggle_like, schema=simple)
     hass.services.async_register(
         DOMAIN, SERVICE_PLAY_PRESET, play_preset, schema=vol.Schema({**base, vol.Required("id"): cv.string})
     )
@@ -80,12 +88,31 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: HamusicConfigEntry) -> bool:
     engine = HamusicEngine(hass, entry)
     engine.settings = _settings(entry)
+    engine.spotify = await _spotify(hass, entry)
     entry.runtime_data = engine
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     engine.async_start()
     entry.async_on_unload(engine.async_stop)
     entry.async_on_unload(entry.add_update_listener(_reload))
     return True
+
+
+async def _spotify(hass: HomeAssistant, entry: HamusicConfigEntry) -> SpotifyLibrary | None:
+    """Spotify Liked Songs, if Spotify was connected (Reconfigure)."""
+    if "token" not in entry.data:
+        return None
+    try:
+        implementation = await config_entry_oauth2_flow.async_get_config_entry_implementation(hass, entry)
+    except Exception as err:  # noqa: BLE001 - credentials removed: run without Spotify
+        _LOGGER.warning("Spotify credentials unavailable (%s): like disabled", err)
+        return None
+    session = config_entry_oauth2_flow.OAuth2Session(hass, entry, implementation)
+
+    async def get_token() -> str:
+        await session.async_ensure_token_valid()
+        return session.token["access_token"]
+
+    return SpotifyLibrary(hass, get_token)
 
 
 def _settings(entry: HamusicConfigEntry) -> dict:

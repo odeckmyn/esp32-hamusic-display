@@ -24,7 +24,7 @@ async def entry_with_credentials(hass, data=CONF):
     hass.states.async_set("input_select.radio_stations", "FIP", {"options": ["FIP"]})
     hass.states.async_set("media_player.salon", "idle", {})
     assert await async_setup_component(hass, "application_credentials", {})
-    await async_import_client_credential(hass, DOMAIN, ClientCredential("client-id", "secret"), "Spotify")
+    await async_import_client_credential(hass, DOMAIN, ClientCredential("client-id", "secret", "Spotify"))
     entry = MockConfigEntry(domain=DOMAIN, data=data)
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)

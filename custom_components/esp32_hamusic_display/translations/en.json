@@ -130,6 +130,16 @@
           "description": "Reserved for several displays (ignored in v1)."
         }
       }
+    },
+    "toggle_like": {
+      "name": "Like / unlike",
+      "description": "Adds the track on air to the Spotify Liked Songs, or removes it.",
+      "fields": {
+        "display": {
+          "name": "Display",
+          "description": "Reserved for several displays (ignored in v1)."
+        }
+      }
     }
   },
   "application_credentials": {

@@ -34,3 +34,5 @@ set_volume:
       required: false
       selector:
         text:
+toggle_like:
+  fields: *display

@@ -46,7 +46,7 @@ def test_radio_with_metadata():
     assert now.live and not now.ad
     assert now.cover == "http://ha/cover.jpg"
     assert (now.bg, now.fg, now.preset) == ("#E2007A", "#FFFFFF", "fip")
-    assert now.can == {"play_pause": True, "next": True, "previous": True, "volume": True}
+    assert now.can == {"play_pause": True, "next": True, "previous": True, "volume": True, "like": False}
 
 
 def test_stream_name_and_none_hidden():

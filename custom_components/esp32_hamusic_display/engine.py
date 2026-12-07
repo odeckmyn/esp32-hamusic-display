@@ -42,6 +42,7 @@ from .const import (
 )
 from .images import BADGE, LOGO, TILE, ImageStore
 from .providers import CoverSearch, LiveMeta, fetch_livemeta, parse_station_ids
+from .spotify import SpotifyError, SpotifyLibrary
 from .display import DOC_VERSION, ERROR_UNREACHABLE, NowPlaying, PlayerSnapshot, Station, build_now, presets_items
 
 _LOGGER = logging.getLogger(__name__)
@@ -84,6 +85,7 @@ class HamusicEngine:
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.hass = hass
+        self.entry = entry
         self.settings: dict = {}  # entry settings at load time (see _reload in __init__)
         conf = {**entry.data, **entry.options}
         self.player: str = conf[CONF_PLAYER]
@@ -104,6 +106,10 @@ class HamusicEngine:
         self._live_station = ""                             # station followed by the dedicated source
         self._live_cancel: CALLBACK_TYPE | None = None
         self._meta_mtime: float | None = None
+        # Spotify Liked Songs (None: not connected)
+        self.spotify: SpotifyLibrary | None = None
+        self._like_key: tuple[str, str] | None = None
+        self._reauth_started = False
 
         self.stations: list[Station] = []
         self.now: NowPlaying = build_now(PlayerSnapshot())
@@ -282,7 +288,9 @@ class HamusicEngine:
         self.hass.loop.call_soon(self._refresh)
 
     @callback
-    def _refresh(self) -> None:
+    def _refresh(self, force: bool = False) -> None:
+        """Recompute and publish. `force` publishes a new revision even if nothing changed:
+        the display then drops what it showed ahead of HA (a like that failed)."""
         self.stations = self._read_stations()
         items = json.dumps(presets_items(self.stations), ensure_ascii=False, separators=(",", ":"))
         rev = hashlib.sha1(items.encode()).hexdigest()[:10]
@@ -312,6 +320,7 @@ class HamusicEngine:
             elif found:
                 self.now.cover = found
             cover_pending = found is None or self.covers.pending(artist, title)
+        self._apply_like()
         # Cover: published only once it is ready; the logo stays on screen meanwhile
         if self.now.cover:
             source = self.now.cover
@@ -322,7 +331,7 @@ class HamusicEngine:
                 cover_pending = cover_pending or self.images.pending(key)
             self.now.cover = ready or ""
         content = json.dumps(self.now.content(), ensure_ascii=False, separators=(",", ":"))
-        if content != self._now_content and not self._hold_for_cover(cover_pending):
+        if force or (content != self._now_content and not self._hold_for_cover(cover_pending)):
             self._published_track = self._track()
             self._now_content = content
             self.now_rev += 1
@@ -361,6 +370,31 @@ class HamusicEngine:
     def _hold_expired(self, _now: Any) -> None:
         self._hold_cancel = None
         self._refresh()
+
+    def _apply_like(self) -> None:
+        """Heart state for the track on air: looked up on Spotify when the track starts."""
+        lib = self.spotify
+        now = self.now
+        if lib is None or now.ad or not now.artist or not now.title or now.state not in ("playing", "buffering", "paused"):
+            self._like_key = None
+            return
+        key = lib.key(now.artist, now.title)
+        if key != self._like_key:
+            self._like_key = key
+            hint = str(self._attr(self.player, "media_content_id") or "")
+            lib.request(now.artist, now.title, self._refresh_soon, hint=hint)
+        self._check_spotify_auth()
+        liked = lib.liked(now.artist, now.title)
+        if liked is not None and not lib.auth_failed:
+            now.can["like"] = True
+            now.liked = liked
+
+    def _check_spotify_auth(self) -> None:
+        """Token refused: ask the user to connect again (once)."""
+        if self.spotify and self.spotify.auth_failed and not self._reauth_started:
+            self._reauth_started = True
+            _LOGGER.warning("Spotify no longer accepts the authorization: reconnect it in the integration")
+            self.entry.async_start_reauth(self.hass)
 
     def _cover_allowed(self) -> bool:
         """An identified track is playing, not an ad: a cover search makes sense."""
@@ -502,6 +536,19 @@ class HamusicEngine:
         domain = self.presets_entity.split(".", 1)[0]
         await self._call(domain, "select_option", {ATTR_ENTITY_ID: self.presets_entity, "option": station.name})
         await self._launch_selected()
+
+    async def toggle_like(self) -> None:
+        """Adds the track on air to the Spotify Liked Songs, or removes it."""
+        if self.spotify is None or not self.now.can.get("like"):
+            _LOGGER.debug("toggle_like: nothing to like")
+            self._refresh(force=True)
+            return
+        try:
+            await self.spotify.toggle(self.now.artist, self.now.title)
+        except SpotifyError as err:
+            _LOGGER.warning("Spotify like: %s", err)
+            self._check_spotify_auth()
+        self._refresh(force=True)
 
     async def set_volume(self, level: float) -> None:
         level = max(self.volume_min, min(self.volume_max, level))

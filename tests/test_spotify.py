@@ -145,3 +145,96 @@ async def test_no_token(hass, aioclient_mock):
     await hass.async_block_till_done(wait_background_tasks=True)
     assert lib.auth_failed and lib.liked("Azymuth", "Jazz Carnival") is None
     assert not aioclient_mock.mock_calls
+
+
+# ---------------------------------------------------------------------- in the integration
+import json
+import time
+
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from homeassistant.components.application_credentials import ClientCredential, async_import_client_credential
+from homeassistant.setup import async_setup_component
+
+from custom_components.esp32_hamusic_display.const import DOMAIN
+
+CONF = {
+    "player": "media_player.salon",
+    "presets": "input_select.radio_stations",
+    "play_script": "script.play_radio",
+    "volume_min": 0.02,
+    "volume_max": 0.7,
+}
+
+
+def now_doc(hass):
+    return json.loads(hass.states.get("sensor.hamusic_now").attributes["doc"])
+
+
+async def setup_connected(hass, connected=True):
+    hass.states.async_set("input_select.radio_stations", "Groove Salad", {"options": ["Groove Salad", "FIP"]})
+    hass.states.async_set("media_player.salon", "playing", {"media_title": "Jazz Carnival", "media_artist": "Azymuth"})
+    assert await async_setup_component(hass, "application_credentials", {})
+    await async_import_client_credential(hass, DOMAIN, ClientCredential("client-id", "secret", "Spotify"))
+    data = dict(CONF)
+    if connected:
+        data.update(auth_implementation=DOMAIN, token={
+            "access_token": "tok", "refresh_token": "r", "token_type": "Bearer",
+            "expires_in": 3600, "expires_at": time.time() + 3600,
+        })
+    entry = MockConfigEntry(domain=DOMAIN, data=data)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    return entry
+
+
+async def test_heart_in_document_and_toggle(hass, aioclient_mock):
+    aioclient_mock.get(SEARCH, json={"tracks": {"items": [track("exact", "Jazz Carnival", "Azymuth")]}})
+    aioclient_mock.get(CONTAINS, json=[False])
+    aioclient_mock.put(LIBRARY, status=200)
+    await setup_connected(hass)
+    doc = now_doc(hass)
+    assert doc["can"]["like"] is True and doc["liked"] is False
+
+    await hass.services.async_call(DOMAIN, "toggle_like", {}, blocking=True)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    doc = now_doc(hass)
+    assert doc["liked"] is True
+    assert any(m.upper() == "PUT" for m, *_ in aioclient_mock.mock_calls)
+
+
+async def test_like_failure_republishes(hass, aioclient_mock):
+    aioclient_mock.get(SEARCH, json={"tracks": {"items": [track("exact", "Jazz Carnival", "Azymuth")]}})
+    aioclient_mock.get(CONTAINS, json=[False])
+    aioclient_mock.put(LIBRARY, status=403, text="Forbidden")
+    await setup_connected(hass)
+    rev = now_doc(hass)["rev"]
+    await hass.services.async_call(DOMAIN, "toggle_like", {}, blocking=True)
+    doc = now_doc(hass)
+    assert doc["liked"] is False and doc["rev"] > rev  # the display drops its optimistic heart
+
+
+async def test_revoked_token_asks_reauth(hass, aioclient_mock):
+    aioclient_mock.get(SEARCH, status=401)
+    entry = await setup_connected(hass)
+    assert now_doc(hass)["can"]["like"] is False
+    flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert [f["context"]["source"] for f in flows] == ["reauth"]
+    assert entry.runtime_data.spotify.auth_failed
+
+
+async def test_not_connected_no_heart_no_call(hass, aioclient_mock):
+    await setup_connected(hass, connected=False)
+    assert now_doc(hass)["can"]["like"] is False
+    assert not any("spotify.com" in str(u) for _, u, *_ in aioclient_mock.mock_calls)
+    await hass.services.async_call(DOMAIN, "toggle_like", {}, blocking=True)  # harmless
+
+
+async def test_no_heart_without_track(hass, aioclient_mock):
+    await setup_connected(hass)
+    aioclient_mock.clear_requests()
+    hass.states.async_set("media_player.salon", "playing", {"media_title": "groovesalad.mp3", "media_artist": ""})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert now_doc(hass)["can"]["like"] is False
+    assert not any("spotify.com" in str(u) for _, u, *_ in aioclient_mock.mock_calls)

@@ -151,7 +151,8 @@ class NowPlaying:
     volume_min: float
     volume_max: float
     preset: str        # id of the current station, "" if none
-    can: dict[str, bool]
+    can: dict[str, bool]   # "like": heart shown (Spotify connected, track found on Spotify)
+    liked: bool = False    # in the Spotify Liked Songs (meaningful when can["like"])
 
     def content(self) -> dict:
         return asdict(self)
@@ -258,6 +259,7 @@ def build_now(snap: PlayerSnapshot) -> NowPlaying:
             "next": radio and len(snap.stations) > 1 or (not radio and snap.can_next_track),
             "previous": radio and len(snap.stations) > 1 or (not radio and snap.can_prev_track),
             "volume": snap.can_volume and not ad,
+            "like": False,  # set by the engine (Spotify)
         },
     )
 

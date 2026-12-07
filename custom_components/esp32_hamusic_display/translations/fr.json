@@ -130,6 +130,16 @@
           "description": "Réservé pour plusieurs écrans (ignoré en v1)."
         }
       }
+    },
+    "toggle_like": {
+      "name": "Liker / déliker",
+      "description": "Ajoute le morceau en cours aux Titres likés Spotify, ou l'en retire.",
+      "fields": {
+        "display": {
+          "name": "Écran",
+          "description": "Réservé pour plusieurs écrans (ignoré en v1)."
+        }
+      }
     }
   },
   "application_credentials": {
