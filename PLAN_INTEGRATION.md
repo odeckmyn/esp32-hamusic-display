@@ -64,8 +64,9 @@ contains:
 | `duration`, `position`, `position_at` | `200`, `12.5`, `1796575900.1` | Progress: the screen extrapolates as long as `state` is `playing` |
 | `volume`, `volume_min`, `volume_max` | `0.35`, `0.02`, `0.70` | Slider and its bounds |
 | `preset` | `fip` | Stable identifier of the current station, `""` otherwise |
-| `can` | `{"play_pause":true,"next":true,"previous":true,"volume":true,"like":true}` | Commands available with the current source. `like`: Spotify connected and the track found on Spotify |
+| `can` | `{"play_pause":true,"next":true,"previous":true,"volume":true,"mute":true,"like":true}` | Commands available with the current source. `mute`: the player can cut its sound. `like`: Spotify connected and the track found on Spotify |
 | `liked` | `false` | The track is in the Spotify Liked Songs (meaningful when `can.like`) |
+| `muted` | `false` | Sound cut on every volume player (`is_volume_muted`): the screen shows it explicitly |
 
 **Image display**: the cover art if `cover` is set, otherwise the logo, otherwise the name on the `bg` background.
 The logo therefore shows right away, and the cover art replaces it as soon as HA has prepared it.
@@ -83,6 +84,7 @@ The `id` is the slug of the name. It stays the same if the list is reordered.
 | `next`, `previous` | | Radio: next or previous station, then launch. Track: next or previous track. |
 | `play_preset` | `id` | Selects and launches the station |
 | `set_volume` | `level` (0–1) | Clamped by `volume_min` and `volume_max`, applied to all configured players |
+| `toggle_mute` | | Cuts the sound of the volume players, or brings it back. Republished in every case, like `toggle_like`. `set_volume` also brings the sound back |
 | `toggle_like` | | Adds the track on air to the Spotify Liked Songs, or removes it. The document is republished in every case, so a screen that flipped its heart ahead of time gets the real state back |
 
 All actions accept an optional `display` field (ignored in v1), to later handle several screens and

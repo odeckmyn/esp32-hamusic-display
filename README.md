@@ -17,7 +17,7 @@ The repository holds two parts:
  other players  ──┼─► HA integration ◄┼─ iTunes / Deezer (covers)
                   │                  └─ station logos
                   │
-     display contract: 2 entities (JSON documents) + 5 actions + prepared images
+     display contract: 2 entities (JSON documents) + 7 actions + prepared images
                   │
            ESPHome screen (display only)
 ```
@@ -78,7 +78,7 @@ Spotify keeps for Development Mode apps (`/me/library`, since February 2026).
   The document is only republished when its content changes.
 - **`sensor.hamusic_presets`**: the preset grid as a JSON document (`id`, `name`, tile image, colors).
 - **Actions**: `esp32_hamusic_display.play_pause`, `next`, `previous`, `play_preset` (`id`), `set_volume`
-  (`level`) and `toggle_like` (Spotify Liked Songs).
+  (`level`), `toggle_mute` and `toggle_like` (Spotify Liked Songs).
 - **Images**: served at `/api/esp32_hamusic_display/img/<hash>.jpg|png`, already sized for their slot. Covers are
   480×480 JPEG, logos are PNG at 300, 120 and 112 px (uniform margins trimmed, logo filling 76 % of the square). URLs are content hashes, and a cover is only published once it is
   ready. A new track waits up to 2 s for its cover, so title and cover change together; past that, the station logo

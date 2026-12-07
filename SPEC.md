@@ -35,7 +35,7 @@ Since phase 4 the screen only talks to the **ESP32 HAMusic Display integration**
 
 | Entity | Attribute | Content |
 |---|---|---|
-| `sensor.hamusic_now` | `doc` | JSON: state (`playing`, `paused`, `idle`, `loading`), kind, station name, title, artist, `hint` / `status` / `error` codes translated on screen, live / ad flags, image paths (`cover`, `logo`, `badge`), colors, progress (`duration`, `position`, `position_at`), volume and its range, current preset, `can` flags, `liked` (Spotify) |
+| `sensor.hamusic_now` | `doc` | JSON: state (`playing`, `paused`, `idle`, `loading`), kind, station name, title, artist, `hint` / `status` / `error` codes translated on screen, live / ad flags, image paths (`cover`, `logo`, `badge`), colors, progress (`duration`, `position`, `position_at`), volume and its range, `muted`, current preset, `can` flags, `liked` (Spotify) |
 | `sensor.hamusic_presets` | `doc` | JSON: ordered list of presets (`id`, `name`, tile image, colors) |
 
 - Each document carries `v` (contract version, 2) and `rev`. The firmware ignores a document whose version it does not know.
@@ -53,6 +53,7 @@ All carry `display: <device name>`, so several screens can share one integration
 | Tap on a station | `esp32_hamusic_display.play_preset` with `id` |
 | Volume slider, wheel | `esp32_hamusic_display.set_volume` with `level` (0–1, clamped by the integration) |
 | ♡ on the banner | `esp32_hamusic_display.toggle_like` (Spotify Liked Songs) |
+| Double press on the physical button, mute button of the volume slider | `esp32_hamusic_display.toggle_mute` |
 
 Controls are hidden or disabled when the matching `can` flag is false.
 
@@ -86,6 +87,8 @@ Vertical swipe navigation between 3 screens stacked top to bottom (LVGL `tilevie
 | Station change | new station's logo as soon as the integration reports `loading`, « Chargement… » ("Loading…") spinner |
 | Track with duration | progress bar interpolated every second, elapsed time / duration |
 | Wheel | volume banner for 2 s (value, bar 2 → 70 %); hidden during an ad |
+| Physical button (top right of the case) | press: modal volume slider (large vertical pill, value, mute button); while it is open, each press lowers the volume by 5 points. Closed by a tap on the dimmed background or after 5 s without a gesture. Double press: mute / unmute |
+| Muted | red « Muet » ("Muted") badge at the top of every screen; in the slider, greyed pill and red button to bring the sound back; moving the slider brings it back too |
 | Tap | ⏮ ⏯ ⏭ for 4 s over the cover art |
 | Spotify connected, track found on Spotify | heart at the right of the banner: outline, or filled green when liked; a tap likes or unlikes, the heart flips at once and HA confirms |
 | Horizontal swipe on the cover area | left: next station (next track for other sources), right: previous; the release does not count as a tap |

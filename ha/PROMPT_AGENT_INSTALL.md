@@ -70,8 +70,8 @@ In *Developer tools → States*:
   with a `tile` path. Open one tile path on this HA in a new tab: it must show the station logo.
 - `sensor.hamusic_now` exists. Its state follows `media_player.salon`, and its `doc` attribute is JSON.
 
-In *Developer tools → Actions*, the six actions `esp32_hamusic_display.play_pause`, `next`, `previous`,
-`play_preset`, `set_volume` and `toggle_like` are listed. Do not run them.
+In *Developer tools → Actions*, the seven actions `esp32_hamusic_display.play_pause`, `next`, `previous`,
+`play_preset`, `set_volume`, `toggle_mute` and `toggle_like` are listed. Do not run them.
 
 Do not connect Spotify (*Reconfigure*): I do it myself, it needs my Spotify app's secret and my authorization.
 
