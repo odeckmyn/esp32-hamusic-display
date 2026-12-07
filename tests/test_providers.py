@@ -220,3 +220,24 @@ async def test_radio_meuh_cover_kept_when_it_loads(hass, aioclient_mock):
     assert any("i.scdn.co/image/meuh" in u for u in urls)
     assert not any("itunes.apple.com" in u or "deezer.com" in u for u in urls)
     assert doc(hass)["cover"].startswith("/api/esp32_hamusic_display/img/")
+
+
+async def test_stale_dedicated_metadata_ignored(hass, aioclient_mock):
+    """Back on a station, the track kept from an earlier visit is not shown again."""
+    from custom_components.esp32_hamusic_display.providers import LiveMeta
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get("https://www.radiomeuh.com/storage/curtrack.json", status=500)
+    aioclient_mock.get("https://itunes.apple.com/search", json={"results": []})
+    aioclient_mock.get("https://api.deezer.com/search", json={"data": []})
+    await setup(hass, station="Radio Meuh")
+    engine = hass.config_entries.async_entries(DOMAIN)[0].runtime_data
+    engine._live = ("Radio Meuh", LiveMeta("Old Song", "Old Artist", "", time.time() - 600))
+    hass.states.async_set("media_player.salon", "playing", {"media_title": "Fresh", "media_artist": "ICY"})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert (doc(hass)["title"], doc(hass)["artist"]) == ("Fresh", "ICY")
+    # Still within its track: kept
+    engine._live = ("Radio Meuh", LiveMeta("Current Song", "Artist", "", time.time() + 60))
+    hass.states.async_set("media_player.salon", "playing", {"media_title": "Fresh", "media_artist": "ICY", "x": 1})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert doc(hass)["title"] == "Current Song"

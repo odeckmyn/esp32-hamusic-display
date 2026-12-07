@@ -47,6 +47,8 @@ from .display import DOC_VERSION, ERROR_UNREACHABLE, NowPlaying, PlayerSnapshot,
 
 _LOGGER = logging.getLogger(__name__)
 
+LIVE_GRACE = 120  # seconds a dedicated source's track is trusted past its expected end
+
 LAUNCH_FAILED = ERROR_UNREACHABLE
 META_WATCH = timedelta(seconds=10)  # stations.json watch
 # New track whose cover is being prepared: wait up to 2 s to publish title and cover together,
@@ -263,11 +265,17 @@ class HamusicEngine:
         )
 
     def _live_fields(self) -> dict[str, str]:
-        """Metadata from the dedicated source, only if it concerns the current station."""
+        """Metadata from the dedicated source, only if it concerns the current station.
+
+        Metadata long past its end is dropped: it comes from an earlier visit to the station,
+        kept until the first answer of the new one.
+        """
         station = self._state(self.presets_entity)
         if self._live is None or self._live[0] != station:
             return {}
         meta = self._live[1]
+        if meta.end is not None and time.time() > meta.end + LIVE_GRACE:
+            return {}
         return {"extra_title": meta.title, "extra_artist": meta.artist, "extra_cover": meta.cover}
 
     # ------------------------------------------------------------------ computing and publishing
