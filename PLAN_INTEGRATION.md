@@ -64,7 +64,8 @@ contains:
 | `duration`, `position`, `position_at` | `200`, `12.5`, `1796575900.1` | Progress: the screen extrapolates as long as `state` is `playing` |
 | `volume`, `volume_min`, `volume_max` | `0.35`, `0.02`, `0.70` | Slider and its bounds |
 | `preset` | `fip` | Stable identifier of the current station, `""` otherwise |
-| `can` | `{"play_pause":true,"next":true,"previous":true,"volume":true}` | Commands available with the current source |
+| `can` | `{"play_pause":true,"next":true,"previous":true,"volume":true,"like":true}` | Commands available with the current source. `like`: Spotify connected and the track found on Spotify |
+| `liked` | `false` | The track is in the Spotify Liked Songs (meaningful when `can.like`) |
 
 **Image display**: the cover art if `cover` is set, otherwise the logo, otherwise the name on the `bg` background.
 The logo therefore shows right away, and the cover art replaces it as soon as HA has prepared it.
@@ -82,6 +83,7 @@ The `id` is the slug of the name. It stays the same if the list is reordered.
 | `next`, `previous` | | Radio: next or previous station, then launch. Track: next or previous track. |
 | `play_preset` | `id` | Selects and launches the station |
 | `set_volume` | `level` (0–1) | Clamped by `volume_min` and `volume_max`, applied to all configured players |
+| `toggle_like` | | Adds the track on air to the Spotify Liked Songs, or removes it. The document is republished in every case, so a screen that flipped its heart ahead of time gets the real state back |
 
 All actions accept an optional `display` field (ignored in v1), to later handle several screens and
 rooms without changing the contract. Values received as text from ESPHome are converted.

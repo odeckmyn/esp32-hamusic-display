@@ -51,14 +51,33 @@ Then **Settings → Devices & services → Add integration → ESP32 HAMusic Dis
 | Radio France stations | Station id = livemeta number, e.g. `fip=7, france_inter=1` |
 | Volume min / max | Range the screen may set |
 
+#### Optional: like tracks on Spotify
+
+The screen can add the track on air to your Spotify **Liked Songs**, or remove it, with a heart on the banner. It
+works for radios too (FIP, SomaFM…): the integration searches Spotify for the artist and title it shows.
+
+1. On the [Spotify developer dashboard](https://developer.spotify.com/dashboard), use an app whose owner has
+   Spotify Premium (the one of HA's Spotify integration is fine), with the redirect URI
+   `https://my.home-assistant.io/redirect/oauth`. In Development Mode, your account must be in its *User Management*
+   list (the owner always is).
+2. In HA, **Settings → Devices & services → ⋮ → Application credentials → Add**: integration *ESP32 HAMusic
+   Display*, then the app's Client ID and Client Secret (the same ones as HA's Spotify integration, if you reuse its
+   app).
+3. **Settings → Devices & services → ESP32 HAMusic Display → ⋮ → Reconfigure → Connect Spotify**, then allow access
+   on Spotify (scopes `user-library-read` and `user-library-modify`).
+
+Reconfigure also reconnects or disconnects Spotify. If Spotify stops accepting the authorization, HA asks you to
+connect again. Without Spotify the heart is simply not shown. The integration only uses the library endpoints that
+Spotify keeps for Development Mode apps (`/me/library`, since February 2026).
+
 ### What it provides
 
 - **`sensor.hamusic_now`**: its single attribute `doc` is a JSON document holding everything the screen shows: state,
   context, title, artist, status line, live and ad flags, image URLs, colors, progress, volume and available commands.
   The document is only republished when its content changes.
 - **`sensor.hamusic_presets`**: the preset grid as a JSON document (`id`, `name`, tile image, colors).
-- **Actions**: `esp32_hamusic_display.play_pause`, `next`, `previous`, `play_preset` (`id`) and `set_volume`
-  (`level`).
+- **Actions**: `esp32_hamusic_display.play_pause`, `next`, `previous`, `play_preset` (`id`), `set_volume`
+  (`level`) and `toggle_like` (Spotify Liked Songs).
 - **Images**: served at `/api/esp32_hamusic_display/img/<hash>.jpg|png`, already sized for their slot. Covers are
   480×480 JPEG, logos are PNG at 300, 120 and 112 px (uniform margins trimmed, logo filling 76 % of the square). URLs are content hashes, and a cover is only published once it is
   ready. A new track waits up to 2 s for its cover, so title and cover change together; past that, the station logo
