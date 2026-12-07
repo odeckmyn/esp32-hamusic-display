@@ -14,6 +14,12 @@ esphome:
   on_boot:
     priority: -100
     then:
+      # Swipe between screens (tileview): on release, LVGL goes to the screen nearest to where the
+      # momentum would end. Default momentum (scroll_throw 10) needs dragging about half the screen;
+      # 4 lets a short flick change screens, as on a phone. A slow drag still needs half the screen.
+      - lambda: |-
+          for (lv_indev_t *i = lv_indev_get_next(nullptr); i != nullptr; i = lv_indev_get_next(i))
+            if (lv_indev_get_type(i) == LV_INDEV_TYPE_POINTER) lv_indev_set_scroll_throw(i, 4);
       - script.execute: apply_language
       - script.execute: refresh_now
       - script.execute: refresh_grid

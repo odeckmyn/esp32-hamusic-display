@@ -25,6 +25,9 @@ i2c:
   sda: GPIO39
   scl: GPIO40
   scan: false
+  # 400 kHz instead of ESPHome's 50 kHz: the touch controller is read every 16 ms, a 50 kHz read
+  # would block the loop (and the rendering) much longer
+  frequency: 400kHz
 
 spi:
   id: lcd_spi
@@ -51,6 +54,10 @@ touchscreen:
     id: touch
     i2c_id: bus_a
     display: lcd
+    # The interrupt line goes through the PCA9535, which ESPHome cannot use as an interrupt: polling.
+    # 16 ms (about 60 Hz) instead of 50 ms: the page follows the finger, and LVGL measures the
+    # speed of a flick properly (a swipe between screens relies on it)
+    update_interval: 16ms
     transform:
       mirror_x: true
       mirror_y: true
