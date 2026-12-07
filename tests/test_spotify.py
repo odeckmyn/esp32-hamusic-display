@@ -68,7 +68,7 @@ async def test_request_search_and_liked(hass, aioclient_mock):
     assert lib.uri("Azymuth", "Jazz Carnival") == f"spotify:track:{'exact':0<22}"
     assert lib.liked("Azymuth", "Jazz Carnival") is True
     calls = [(m, str(u)) for m, u, *_ in aioclient_mock.mock_calls]
-    assert any("market=from_token" in u for _, u in calls)
+    assert not any("from_token" in u for _, u in calls)  # would need the user-read-private scope
     assert all(h.get("Authorization") == "Bearer tok" for *_, h in aioclient_mock.mock_calls)
 
     # Second time: no new search, liked state read again
@@ -238,3 +238,13 @@ async def test_no_heart_without_track(hass, aioclient_mock):
     await hass.async_block_till_done(wait_background_tasks=True)
     assert now_doc(hass)["can"]["like"] is False
     assert not any("spotify.com" in str(u) for _, u, *_ in aioclient_mock.mock_calls)
+
+
+async def test_search_market_from_ha_country(hass, aioclient_mock):
+    hass.config.country = "FR"
+    aioclient_mock.get(SEARCH, json={"tracks": {"items": [track("exact", "Jazz Carnival", "Azymuth")]}})
+    aioclient_mock.get(CONTAINS, json=[False])
+    lib = library(hass)
+    lib.request("Azymuth", "Jazz Carnival", lambda: None)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert any("market=FR" in str(u) for _, u, *_ in aioclient_mock.mock_calls)

@@ -55,6 +55,8 @@ async def test_connect_then_disconnect(hass, hass_client_no_auth, aioclient_mock
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "spotify_connected"
     assert entry.data["token"]["access_token"] == "a"
     assert entry.data["player"] == "media_player.salon"  # settings kept
+    await hass.async_block_till_done()
+    assert entry.runtime_data.spotify is not None  # reloaded by the update listener
     assert len(hass.config_entries.async_entries(DOMAIN)) == 1
 
     result = await entry.start_reconfigure_flow(hass)
@@ -62,6 +64,8 @@ async def test_connect_then_disconnect(hass, hass_client_no_auth, aioclient_mock
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "spotify_disconnect"})
     assert result["reason"] == "spotify_disconnected"
     assert "token" not in entry.data and "auth_implementation" not in entry.data
+    await hass.async_block_till_done()
+    assert entry.runtime_data.spotify is None
     assert entry.data["player"] == "media_player.salon"
 
 

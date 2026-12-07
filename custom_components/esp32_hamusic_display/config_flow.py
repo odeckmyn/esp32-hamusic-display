@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 import logging
+import time
 from typing import Any
 
 import voluptuous as vol
@@ -99,8 +100,9 @@ class HamusicConfigFlow(config_entry_oauth2_flow.AbstractOAuth2FlowHandler, doma
 
     async def async_step_spotify_disconnect(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         entry = self._get_reconfigure_entry()
-        data = {k: v for k, v in entry.data.items() if k not in (CONF_TOKEN, CONF_AUTH_IMPLEMENTATION)}
-        return self.async_update_reload_and_abort(entry, data=data, reason="spotify_disconnected")
+        data = {k: v for k, v in entry.data.items()
+                if k not in (CONF_TOKEN, CONF_AUTH_IMPLEMENTATION, "spotify_authorized_at")}
+        return self.async_update_and_abort(entry, data=data, reason="spotify_disconnected")
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
         return await self.async_step_reauth_confirm()
@@ -113,7 +115,9 @@ class HamusicConfigFlow(config_entry_oauth2_flow.AbstractOAuth2FlowHandler, doma
     async def async_oauth_create_entry(self, data: dict[str, Any]) -> ConfigFlowResult:
         """Token received: store it in the existing entry (never a second entry)."""
         entry = self._get_reauth_entry() if self.source == SOURCE_REAUTH else self._get_reconfigure_entry()
-        return self.async_update_reload_and_abort(entry, data_updates=data, reason="spotify_connected")
+        # The authorization time makes the update listener reload (a token refresh does not)
+        data = {**data, "spotify_authorized_at": time.time()}
+        return self.async_update_and_abort(entry, data_updates=data, reason="spotify_connected")
 
     @staticmethod
     @callback

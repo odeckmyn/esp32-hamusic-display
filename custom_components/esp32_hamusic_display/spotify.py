@@ -103,6 +103,7 @@ class SpotifyLibrary:
         self._liked: dict[str, bool] = {}
         self._pending: set[tuple[str, str]] = set()
         self._backoff_until = 0.0
+        self._last_error: list[str] | None = None
         self.auth_failed = False
 
     @staticmethod
@@ -148,7 +149,13 @@ class SpotifyLibrary:
                 if isinstance(data, list) and data:
                     self._liked[uri] = bool(data[0])
         except SpotifyError as err:
-            _LOGGER.debug("Spotify (%s – %s): %s", artist, title, err)
+            # Each new kind of failure once in the log, the repeats in debug
+            message = str(err).split(":", 2)[:2]
+            if message != self._last_error:
+                self._last_error = message
+                _LOGGER.warning("Spotify (%s – %s): %s", artist, title, err)
+            else:
+                _LOGGER.debug("Spotify (%s – %s): %s", artist, title, err)
         except Exception as err:  # noqa: BLE001 - a failing service must not break anything
             _LOGGER.debug("Spotify (%s – %s): %s", artist, title, err)
         finally:
@@ -180,8 +187,11 @@ class SpotifyLibrary:
 
     async def _search(self, artist: str, title: str) -> str:
         first = _first_artist(artist)
+        # market=from_token needs the user-read-private scope (403 "Insufficient client scope"):
+        # use HA's country instead.
+        market = {"market": self.hass.config.country} if self.hass.config.country else {}
         for query in (f"track:{_query_title(title)} artist:{first}", f"{first} {_query_title(title)}"):
-            data = await self._api("GET", "/search", {"q": query, "type": "track", "limit": "10", "market": "from_token"})
+            data = await self._api("GET", "/search", {"q": query, "type": "track", "limit": "10", **market})
             items = ((data or {}).get("tracks") or {}).get("items") or []
             found = pick_track(artist, title, items)
             if found:
