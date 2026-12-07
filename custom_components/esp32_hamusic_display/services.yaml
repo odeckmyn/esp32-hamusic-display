@@ -36,3 +36,5 @@ set_volume:
         text:
 toggle_like:
   fields: *display
+toggle_mute:
+  fields: *display

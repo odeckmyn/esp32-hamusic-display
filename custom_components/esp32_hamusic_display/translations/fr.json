@@ -140,6 +140,16 @@
           "description": "Réservé pour plusieurs écrans (ignoré en v1)."
         }
       }
+    },
+    "toggle_mute": {
+      "name": "Couper / rétablir le son",
+      "description": "Coupe le son des enceintes, ou le rétablit.",
+      "fields": {
+        "display": {
+          "name": "Écran",
+          "description": "Réservé pour plusieurs écrans (ignoré en v1)."
+        }
+      }
     }
   },
   "application_credentials": {

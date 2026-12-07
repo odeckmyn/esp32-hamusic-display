@@ -138,6 +138,8 @@ class HamusicEngine:
         watched = [self.player, self.presets_entity]
         if self.preroll:
             watched.append(self.preroll)
+        # Mute state is read on every speaker that receives the volume
+        watched += [p for p in self.volume_players if p not in watched]
         self._unsubs.append(async_track_state_change_event(self.hass, watched, self._on_change))
         self._unsubs.append(async_track_time_interval(self.hass, self._periodic, timedelta(minutes=10)))
         # The logo sync rewrites stations.json a few seconds after a list change:
@@ -259,6 +261,8 @@ class HamusicEngine:
             can_next_track=bool(features & MediaPlayerEntityFeature.NEXT_TRACK),
             can_prev_track=bool(features & MediaPlayerEntityFeature.PREVIOUS_TRACK),
             can_volume=player is not None and bool(features & MediaPlayerEntityFeature.VOLUME_SET),
+            can_mute=player is not None and bool(features & MediaPlayerEntityFeature.VOLUME_MUTE),
+            muted=self._muted(),
             volume_min=self.volume_min,
             volume_max=self.volume_max,
             **self._live_fields(),
@@ -573,8 +577,27 @@ class HamusicEngine:
             self._check_spotify_auth()
         self._refresh(force=True)
 
+    def _muted(self) -> bool:
+        """Sound cut on every speaker that receives the volume."""
+        return all(bool(self._attr(p, "is_volume_muted")) for p in self.volume_players)
+
     async def set_volume(self, level: float) -> None:
         level = max(self.volume_min, min(self.volume_max, level))
         await self._call(
             "media_player", "volume_set", {ATTR_ENTITY_ID: self.volume_players, "volume_level": round(level, 2)}
         )
+        if self._muted():
+            # Moving the volume means wanting to hear it
+            await self.set_muted(False)
+
+    async def set_muted(self, muted: bool) -> None:
+        await self._call(
+            "media_player", "volume_mute", {ATTR_ENTITY_ID: self.volume_players, "is_volume_muted": muted}
+        )
+
+    async def toggle_mute(self) -> None:
+        """Cuts the sound, or brings it back. Republishes so the display drops a guess that failed."""
+        try:
+            await self.set_muted(not self._muted())
+        finally:
+            self._refresh(force=True)

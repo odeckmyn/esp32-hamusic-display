@@ -46,7 +46,8 @@ def test_radio_with_metadata():
     assert now.live and not now.ad
     assert now.cover == "http://ha/cover.jpg"
     assert (now.bg, now.fg, now.preset) == ("#E2007A", "#FFFFFF", "fip")
-    assert now.can == {"play_pause": True, "next": True, "previous": True, "volume": True, "like": False}
+    assert now.can == {"play_pause": True, "next": True, "previous": True, "volume": True, "mute": False, "like": False}
+    assert not now.muted
 
 
 def test_stream_name_and_none_hidden():
@@ -113,3 +114,8 @@ def test_slug():
 def test_unknown_station():
     now = build_now(snap(station="Autre", title="Hello there"))
     assert now.context == "Autre" and now.bg.startswith("#") and now.preset == "autre"
+
+
+def test_muted():
+    now = build_now(snap(title="Dolce Vita", artist="Ryan Paris", muted=True, can_mute=True))
+    assert now.muted and now.can["mute"]

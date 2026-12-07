@@ -140,6 +140,16 @@
           "description": "Reserved for several displays (ignored in v1)."
         }
       }
+    },
+    "toggle_mute": {
+      "name": "Mute / unmute",
+      "description": "Cuts the sound of the speakers, or brings it back.",
+      "fields": {
+        "display": {
+          "name": "Display",
+          "description": "Reserved for several displays (ignored in v1)."
+        }
+      }
     }
   },
   "application_credentials": {

@@ -25,6 +25,7 @@ from .const import (
     SERVICE_PREVIOUS,
     SERVICE_SET_VOLUME,
     SERVICE_TOGGLE_LIKE,
+    SERVICE_TOGGLE_MUTE,
 )
 from .engine import HamusicEngine
 from .spotify import SpotifyLibrary
@@ -65,6 +66,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def toggle_like(call: ServiceCall) -> None:
         await _engine(hass).toggle_like()
 
+    async def toggle_mute(call: ServiceCall) -> None:
+        await _engine(hass).toggle_mute()
+
     # `display`: reserved (several displays / rooms), ignored in v1.
     # ESPHome sends every value as text: convert it.
     base = {vol.Optional("display"): cv.string}
@@ -73,6 +77,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.services.async_register(DOMAIN, SERVICE_NEXT, next_, schema=simple)
     hass.services.async_register(DOMAIN, SERVICE_PREVIOUS, previous, schema=simple)
     hass.services.async_register(DOMAIN, SERVICE_TOGGLE_LIKE, toggle_like, schema=simple)
+    hass.services.async_register(DOMAIN, SERVICE_TOGGLE_MUTE, toggle_mute, schema=simple)
     hass.services.async_register(
         DOMAIN, SERVICE_PLAY_PRESET, play_preset, schema=vol.Schema({**base, vol.Required("id"): cv.string})
     )

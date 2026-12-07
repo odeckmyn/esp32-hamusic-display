@@ -187,3 +187,32 @@ async def test_config_flow(hass):
     result = await hass.config_entries.flow.async_configure(result["flow_id"], CONF)
     assert result["type"] == "create_entry"
     assert result["data"]["player"] == "media_player.salon"
+
+
+async def test_mute(hass):
+    await setup(hass)
+    mute = async_mock_service(hass, "media_player", "volume_mute")
+    volume = async_mock_service(hass, "media_player", "volume_set")
+    speakers = ["media_player.salon", "media_player.salon_2"]
+    player(hass, supported_features=FEATURES | 8, volume_level=0.3)  # | VOLUME_MUTE
+    hass.states.async_set("media_player.salon_2", "playing", {"is_volume_muted": False})
+    await hass.async_block_till_done()
+    doc = now_doc(hass)
+    assert doc["can"]["mute"] and not doc["muted"]
+
+    await hass.services.async_call(DOMAIN, "toggle_mute", {"display": "x"}, blocking=True)
+    assert mute[-1].data == {"entity_id": speakers, "is_volume_muted": True}
+
+    # Muted on every speaker: shown, and the next toggle brings the sound back
+    player(hass, supported_features=FEATURES | 8, volume_level=0.3, is_volume_muted=True)
+    hass.states.async_set("media_player.salon_2", "playing", {"is_volume_muted": True})
+    await hass.async_block_till_done()
+    assert now_doc(hass)["muted"]
+    await hass.services.async_call(DOMAIN, "toggle_mute", {}, blocking=True)
+    assert mute[-1].data["is_volume_muted"] is False
+
+    # Moving the volume while muted brings the sound back too
+    calls = len(mute)
+    await hass.services.async_call(DOMAIN, "set_volume", {"level": "0.4"}, blocking=True)
+    assert volume[-1].data["volume_level"] == 0.4
+    assert len(mute) == calls + 1 and mute[-1].data["is_volume_muted"] is False

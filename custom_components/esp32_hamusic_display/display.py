@@ -112,6 +112,8 @@ class PlayerSnapshot:
     can_next_track: bool = False
     can_prev_track: bool = False
     can_volume: bool = True
+    can_mute: bool = False
+    muted: bool = False           # sound cut (media_player is_volume_muted)
     volume_min: float = 0.0
     volume_max: float = 1.0
     # Metadata from another source (FIP...), takes precedence over the player's
@@ -153,6 +155,7 @@ class NowPlaying:
     preset: str        # id of the current station, "" if none
     can: dict[str, bool]   # "like": heart shown (Spotify connected, track found on Spotify)
     liked: bool = False    # in the Spotify Liked Songs (meaningful when can["like"])
+    muted: bool = False    # sound cut: the display shows it explicitly
 
     def content(self) -> dict:
         return asdict(self)
@@ -253,12 +256,14 @@ def build_now(snap: PlayerSnapshot) -> NowPlaying:
         volume=snap.volume,
         volume_min=snap.volume_min,
         volume_max=snap.volume_max,
+        muted=snap.muted,
         preset=st.id if st and radio else "",
         can={
             "play_pause": True,
             "next": radio and len(snap.stations) > 1 or (not radio and snap.can_next_track),
             "previous": radio and len(snap.stations) > 1 or (not radio and snap.can_prev_track),
             "volume": snap.can_volume and not ad,
+            "mute": snap.can_mute,
             "like": False,  # set by the engine (Spotify)
         },
     )
