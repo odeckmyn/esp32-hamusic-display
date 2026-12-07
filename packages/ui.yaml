@@ -88,6 +88,13 @@ lvgl:
   displays: [lcd]
   touchscreens: [touch]
   buffer_size: 25%
+  # Back to Now playing after 60 s without a touch on another screen
+  on_idle:
+    - timeout: 60s
+      then:
+        - lambda: |-
+            if (lv_tileview_get_tile_active(id(tiles)) != id(tile_now))
+              lv_tileview_set_tile(id(tiles), id(tile_now), LV_ANIM_ON);
   default_font: f17
   style_definitions:
     - id: plain
