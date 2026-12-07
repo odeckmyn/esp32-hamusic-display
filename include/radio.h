@@ -33,6 +33,8 @@ struct NowDoc {
   bool can_play_pause = true, can_next = false, can_previous = false, can_volume = false;
   bool can_like = false;           // heart shown (Spotify connected, track found)
   bool liked = false;              // in the Spotify Liked Songs
+  bool can_mute = false;
+  bool muted = false;              // sound cut: explicit badge on every screen
 
   bool playing() const { return state == "playing"; }
   bool loading() const { return state == "loading"; }

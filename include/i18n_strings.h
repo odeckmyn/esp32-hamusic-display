@@ -17,6 +17,8 @@ struct Strings {
   const char *stations_fmt;        // "%d stations"
   const char *volume_after_ad;
   const char *volume_range_fmt;    // "From %d to %d %%"
+  const char *muted;               // badge shown while the sound is cut
+  const char *muted_fmt;           // "Muted · %d %%" under the volume slider
   // Connection screen
   const char *wifi_lost;
   const char *ha_unreachable;

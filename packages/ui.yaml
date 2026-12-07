@@ -52,6 +52,7 @@ font:
       "\U000F0925", # wifi-strength-3
       "\U000F0928", # wifi-strength-4
       "\U000F05CA", # translate
+      "\U000F0581", # volume-off
       ]
   - id: icons36
     file:
@@ -62,6 +63,8 @@ font:
     glyphs: [
       "\U000F02D1", # heart
       "\U000F02D5", # heart-outline
+      "\U000F057E", # volume-high
+      "\U000F0581", # volume-off
       ]
   - id: icons56
     file:
@@ -164,6 +167,127 @@ lvgl:
             - label: {text: "2 %", text_font: f14, text_color: 0x8A8A8A, x: 0, y: 58}
             - label: {text: "${speakers_label}", text_font: f14, text_color: 0x8A8A8A, align: TOP_MID, y: 58}
             - label: {text: "70 %", text_font: f14, text_color: 0x8A8A8A, align: TOP_RIGHT, y: 58}
+
+      # Volume slider opened by the physical button. Modal: the dimmed background takes every touch
+      # and closes it; it also closes after 5 s without a gesture (volume_modal_timer).
+      - obj:
+          id: vol_modal
+          hidden: true
+          x: 0
+          y: 0
+          width: 480
+          height: 480
+          radius: 0
+          border_width: 0
+          bg_color: 0x000000
+          bg_opa: 62%
+          pad_all: 0
+          scrollable: false
+          clickable: true
+          gesture_bubble: false
+          on_click:
+            - script.stop: volume_modal_timer
+            - lvgl.widget.hide: vol_modal
+          widgets:
+            - slider:
+                id: volm_slider
+                align: TOP_MID
+                y: 30
+                width: 150
+                height: 270
+                min_value: 2
+                max_value: 70
+                value: 30
+                bg_color: 0x3A3A3A
+                bg_opa: COVER
+                radius: 40
+                indicator:
+                  bg_color: 0xFFFFFF
+                  radius: 40
+                  disabled:
+                    bg_color: 0x9A9A9A
+                knob:
+                  bg_opa: TRANSP
+                  pad_all: 0
+                disabled:
+                  bg_opa: 55%
+                on_value:
+                  - script.execute: volume_modal_timer
+                  - lambda: |-
+                      const int pct = (int) x;
+                      char buf[32];
+                      if (radio::now().muted) std::snprintf(buf, sizeof(buf), i18n::s().muted_fmt, pct);
+                      else std::snprintf(buf, sizeof(buf), "%d %%", pct);
+                      lv_label_set_text(id(lbl_volm_value), buf);
+                on_release:
+                  - script.execute:
+                      id: volume_set_local
+                      pct: !lambda return (int) x;
+            # Speaker icon at the bottom of the pill (not clickable: touches go to the slider)
+            - label:
+                id: lbl_volm_icon
+                text: "\U000F057E"
+                text_font: icons36
+                text_color: 0x7A7A7A
+                align: TOP_MID
+                y: 250
+                clickable: false
+            - label:
+                id: lbl_volm_value
+                text: "– %"
+                text_font: f27b
+                text_color: 0xFFFFFF
+                align: TOP_MID
+                y: 312
+                clickable: false
+            - button:
+                id: volm_mute_btn
+                align: TOP_MID
+                y: 374
+                width: 116
+                height: 76
+                radius: 38
+                border_width: 0
+                shadow_width: 0
+                bg_color: 0x3A3A3A
+                bg_opa: COVER
+                on_click:
+                  - script.execute: volume_modal_timer
+                  - script.execute: act_mute
+                widgets:
+                  - label:
+                      id: lbl_volm_mute
+                      text: "\U000F0581"
+                      text_font: icons36
+                      text_color: 0xFFFFFF
+                      align: CENTER
+
+      # Explicit "muted" badge, on every screen while the sound is cut
+      - obj:
+          id: mute_badge
+          hidden: true
+          align: TOP_MID
+          y: 10
+          width: SIZE_CONTENT
+          height: SIZE_CONTENT
+          radius: 18
+          border_width: 0
+          bg_color: 0xD93636
+          bg_opa: COVER
+          pad_top: 6
+          pad_bottom: 6
+          pad_left: 12
+          pad_right: 14
+          clickable: false
+          scrollable: false
+          layout:
+            type: FLEX
+            flex_flow: ROW
+            flex_align_cross: CENTER
+            pad_column: 6
+          widgets:
+            - label: {text: "\U000F0581", text_font: icons24, text_color: 0xFFFFFF}
+            - label: {id: lbl_mute_badge, text: "", text_font: f19, text_color: 0xFFFFFF}
 
       # "Wi-Fi lost" / "Home Assistant unreachable" screen, on top of everything
       - obj:
