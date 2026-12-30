@@ -1,0 +1,11 @@
+# Test tools, for GitHub Actions and the local environment.
+# The plugin pins Home Assistant (0.13.375 = 2026.10.4) but not its Bluetooth libraries, which its
+# fixtures patch: they are pinned here to the versions of homeassistant/package_constraints.txt.
+# Update them together with the plugin.
+pytest-homeassistant-custom-component==0.13.375
+bleak==3.0.2
+bleak-retry-connector==4.7.1
+bluetooth-adapters==2.4.0
+bluetooth-auto-recovery==1.6.4
+bluetooth-data-tools==1.29.24
+habluetooth==7.1.2

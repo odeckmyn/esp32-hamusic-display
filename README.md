@@ -156,7 +156,7 @@ uv venv -p 3.14 .venv-ha
 ```
 
 ```bash
-VIRTUAL_ENV=.venv-ha uv pip install pytest-homeassistant-custom-component
+VIRTUAL_ENV=.venv-ha uv pip install -r requirements_test.txt
 ```
 
 ```bash
