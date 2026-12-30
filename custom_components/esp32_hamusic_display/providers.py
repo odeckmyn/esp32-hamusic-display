@@ -132,6 +132,12 @@ def _norm(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text).strip()
 
 
+def _same(a: str, b: str) -> bool:
+    """Equal once normalized, spaces aside: "10 CC" = "10cc", "R.E.M." = "REM"."""
+    a, b = _norm(a).replace(" ", ""), _norm(b).replace(" ", "")
+    return bool(a) and a == b
+
+
 def _first_artist(artist: str) -> str:
     return re.split(r",|&| feat\.? | ft\.? | x | et ", artist, flags=re.IGNORECASE)[0].strip()
 
@@ -142,8 +148,8 @@ def matches(want_artist: str, want_title: str, got_artist: str, got_title: str) 
     wt, gt = _norm(want_title), _norm(got_title)
     if not wa or not wt or not ga or not gt:
         return False
-    artist_ok = wa in ga or ga in wa
-    title_ok = wt in gt or gt in wt or wt.split()[:3] == gt.split()[:3]
+    artist_ok = wa in ga or ga in wa or _same(wa, ga)
+    title_ok = wt in gt or gt in wt or wt.split()[:3] == gt.split()[:3] or _same(wt, gt)
     return artist_ok and title_ok
 
 

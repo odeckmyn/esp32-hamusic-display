@@ -20,7 +20,7 @@ import aiohttp
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .providers import TIMEOUT, _first_artist, _norm, matches
+from .providers import TIMEOUT, _first_artist, _norm, _same, matches
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -66,7 +66,7 @@ def pick_track(artist: str, title: str, items: list[dict[str, Any]]) -> str:
     and a live version only when the wanted title says so.
     """
     want_title = _norm(_base_title(title))
-    want_artist = _norm(_first_artist(artist))
+    want_artist = _first_artist(artist)
     wants_live = _is_live(title)
     best, best_score = "", None
     for rank, item in enumerate(items or []):
@@ -81,7 +81,7 @@ def pick_track(artist: str, title: str, items: list[dict[str, Any]]) -> str:
             score += 5
         elif _norm(_base_title(name)) == want_title:
             score += 4
-        if any(_norm(n) == want_artist for n in names):
+        if any(_same(n, want_artist) for n in names):
             score += 2
         if _is_live(name) and not wants_live:
             score -= 3

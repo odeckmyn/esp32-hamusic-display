@@ -49,6 +49,13 @@ def test_pick_track():
     assert pick_track("Azymuth", "Jazz Carnival", []) == ""
 
 
+def test_pick_track_artist_spacing():
+    """FIP announces "10 CC", Spotify calls the band "10cc"."""
+    uri = f"spotify:track:{'tencc':0<22}"
+    items = [{"uri": uri, "name": "I'm Not In Love", "artists": [{"name": "10cc"}]}]
+    assert pick_track("10 CC", "I'm not in love", items) == uri
+
+
 def library(hass, token="tok"):
     async def get_token():
         if isinstance(token, Exception):

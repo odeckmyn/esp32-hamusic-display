@@ -84,6 +84,10 @@ def test_matches():
     assert matches("Azymuth", "Jazz Carnival", "Azymuth", "Jazz Carnival (Remastered)")
     assert not matches("Azymuth", "Jazz Carnival", "Someone Else", "Jazz Carnival")
     assert not matches("Azymuth", "Jazz Carnival", "Azymuth", "Dear Limmertz")
+    # Same name, spaced differently (FIP says "10 CC")
+    assert matches("10 CC", "I'm not in love", "10cc", "I'm Not In Love")
+    assert matches("R.E.M.", "Losing my religion", "REM", "Losing My Religion")
+    assert not matches("10 CC", "I'm not in love", "10cc Tribute Band", "I'm Not In Love")
 
 
 async def test_search_itunes_then_deezer(hass, aioclient_mock):
